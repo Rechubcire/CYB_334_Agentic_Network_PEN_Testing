@@ -1,0 +1,25 @@
+# --- secrets: never commit ---
+.env
+
+# --- Python ---
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+
+# --- run output (keep one sample run for the README) ---
+logs/*
+!logs/.gitkeep
+!logs/sample_run/
+*.pcap
+*.pcapng
+
+# --- VM exports and big binaries ---
+*.ova
+*.vmdk
+*.iso
+
+# --- editors / OS ---
+.vscode/
+.idea/
+.DS_Store

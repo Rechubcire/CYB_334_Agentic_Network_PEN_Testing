@@ -1,0 +1,9 @@
+# Each folder's owner is requested as a reviewer automatically.
+# Replace the @handles with your teammates' GitHub usernames.
+/lab/                @r1-username
+/ids/                @r1-username
+/agents/monitoring/  @r1-username
+/agents/attack/      @r2-username
+/agents/response/    @r3-username
+/controller/         @r4-username
+/README.md           @r4-username
