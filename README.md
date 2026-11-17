@@ -1,27 +1,201 @@
 # CYB 334 — Agentic Network Pen-Testing
 
-> Course project. Runs only against our own local lab, never any other system.
+> Course project for CYB 334 (Network Security), Track A — Agentic.
+> Everything runs inside one isolated Mininet lab on a single VM. It never targets any other system.
+
+**Status:** in development. Items marked _TODO_ get filled in as the code lands (final submission Dec 1, 2026).
 
 ## What it does
-_One paragraph: the agents, the loop, what the demo shows._
+
+Three LLM agents attack, watch and defend a small virtual network, while a plain-Python controller keeps them in scope.
+
+- The **Attack Agent** maps the lab. Each turn it reads what the last scan found, and whether that scan was blocked, then picks one next step from a fixed menu of nmap scans and Scapy probes. It gives a one-line reason for each choice.
+- The **Monitoring Agent** turns Snort 3 alerts into findings and links each one back to the attack step that caused it.
+- The **Response Agent** rates each finding against a severity rubric and decides whether to keep watching or block the attacker with an Open vSwitch drop rule.
+
+Once the attacker gets blocked, a noisy scan stops working. The Attack Agent notices this and switches to a quieter technique, like a slow or fragmented SYN scan. The demo shows that loop live: attack, detect, block, adapt. The run report then gives detection rate, time to detect and time to respond for every technique.
 
 ## Architecture
-_Diagram (docs/architecture.png) + one line per component._
+
+![Architecture](docs/architecture.png)
+
+| Component | What it does |
+|---|---|
+| Controller (`controller/`) | Plain Python, no LLM. Starts the lab, runs the agents in a cycle, enforces scope, holds the human approval gate, writes the decision log and computes metrics. It is the only code that runs a tool. |
+| Attack Agent (`agents/attack/`) | Chooses the next probe through structured tools (`nmap_scan`, `scapy_probe`). It picks a scan *type* by name; the wrapper owns the actual flags. |
+| Monitoring Agent (`agents/monitoring/`) | Parses Snort 3 `alert_json` output into findings; an optional LLM step groups and labels them. |
+| Response Agent (`agents/response/`) | Rates severity (low / medium / high) and picks `monitor`, `block_host` or `unblock_host`. |
+| Lab (`lab/`) | Mininet topology: attacker `h1` (10.0.0.1), switch `s1`, targets `h2` (10.0.0.2: HTTP) and `h3` (10.0.0.3: SSH, TCP 8080). |
+| IDS (`ids/`) | Our `snort.lua` overrides (`port_scan` inspector, `alert_json` logger) and `local.rules` (SIDs 1,000,000+). Snort listens on `s1-eth1`. |
+
+Agents never talk to each other directly. They read and append to one shared JSON state per run, and the controller saves it after every step.
 
 ## Requirements
-_Hypervisor, VM image or OS version, tool versions (pinned), LLM API key._
+
+| Item | Version |
+|---|---|
+| Hypervisor | VMware Workstation Pro / Fusion, or VirtualBox 7 |
+| Guest OS | Ubuntu 22.04 LTS (2 CPU cores, 4 GB RAM, 30 GB disk, NAT networking) |
+| Mininet + Open vSwitch | From Ubuntu apt (`mininet`, `openvswitch-switch`) |
+| Snort 3 + LibDAQ 3 | Built from source. _TODO: pin the exact release from `snort -V`_ |
+| nmap, Scapy | From apt (`nmap`, `python3-scapy`) |
+| Python | 3.10 (Ubuntu 22.04 default) in a venv with `anthropic`, `python-dotenv` |
+| LLM API | An Anthropic API key with a monthly spend limit |
 
 ## Setup
-_A: import the .ova. B: step-by-step install, every command in order._
+
+### Option A — import the prepared VM
+
+1. Import the `.ova` (VMware: File → Open; VirtualBox: File → Import Appliance). _TODO: link to the shared `.ova`._
+2. Boot it and open a terminal in `~/CYB_334_Agentic_Network_PEN_Testing`.
+3. `cp .env.example .env` and put your API key in `ANTHROPIC_API_KEY`.
+4. Skip to [Running it](#running-it).
+
+### Option B — build it yourself (Ubuntu 22.04)
+
+```bash
+# 1. Base packages
+sudo apt update && sudo apt upgrade -y
+sudo apt install -y git curl build-essential python3-venv python3-pip net-tools tcpdump
+
+# 2. Mininet + Open vSwitch
+sudo apt install -y mininet openvswitch-switch
+sudo systemctl enable --now openvswitch-switch
+sudo mn --switch ovsbr --test pingall        # expect "Results: 0% dropped"
+
+# 3. Snort 3 build dependencies
+sudo apt install -y build-essential git autoconf automake libtool pkg-config \
+    cmake make g++ flex libfl-dev bison libpcap-dev libpcre2-dev libluajit-5.1-dev \
+    libssl-dev zlib1g-dev libhwloc-dev liblzma-dev libunwind-dev libdumbnet-dev \
+    uuid-dev ca-certificates
+
+# 4. LibDAQ 3
+cd /usr/local/src
+sudo git clone --depth=1 https://github.com/snort3/libdaq.git
+cd libdaq && sudo ./bootstrap && sudo ./configure --prefix=/usr/local
+sudo make -j"$(nproc)" && sudo make install && sudo ldconfig
+
+# 5. Snort 3
+cd /usr/local/src
+sudo git clone --depth=1 https://github.com/snort3/snort3.git
+cd snort3 && sudo ./configure_cmake.sh --prefix=/usr/local
+cd build && sudo make -j"$(nproc)" && sudo make install && sudo ldconfig
+snort -V                                      # Snort++ 3.x and DAQ 3.x
+sudo install -d -m 0755 /var/log/snort
+
+# 6. Attack tools and target services
+sudo apt install -y nmap python3-scapy openssh-server netcat-openbsd
+
+# 7. This repo + Python environment
+git clone git@github.com:Rechubcire/CYB_334_Agentic_Network_PEN_Testing.git \
+  ~/CYB_334_Agentic_Network_PEN_Testing
+cd ~/CYB_334_Agentic_Network_PEN_Testing
+python3 -m venv --system-site-packages .venv   # lets the venv import apt's mininet
+.venv/bin/pip install anthropic python-dotenv
+
+# 8. API key
+cp .env.example .env                           # then fill in ANTHROPIC_API_KEY and the model names
+```
+
+Check the Snort config before the first run:
+
+```bash
+sudo snort -c ids/snort.lua -T                # TODO: confirm path once ids/ is committed
+```
 
 ## Running it
-_The one command, what you should see, where the log and report land._
+
+Mininet needs root, so the controller runs under `sudo` with the venv's Python:
+
+```bash
+cd ~/CYB_334_Agentic_Network_PEN_Testing
+sudo mn -c                                     # clear leftovers from any earlier run
+sudo .venv/bin/python -m controller            # TODO: final entry point and flags
+```
+
+In a second terminal, watch the decisions as they happen:
+
+```bash
+tail -f logs/<run_id>.jsonl
+```
+
+What you should see:
+
+1. The lab starts, along with the target services on `h2`/`h3` and Snort on `s1-eth1`.
+2. The Attack Agent starts with a ping sweep, then scans the hosts it finds. Every step is logged with its reason.
+3. Snort alerts become findings. On a high-severity finding the Response Agent blocks `10.0.0.1` on `s1`.
+4. The next scan comes back empty. The Attack Agent infers it was blocked and switches to a quieter technique.
+5. The run ends when the Attack Agent finishes or the step budget runs out.
+
+Output:
+
+| File | Contents |
+|---|---|
+| `logs/<run_id>.jsonl` | One JSON line per event: LLM calls, tool requests, refusals, approvals, results, decisions |
+| `logs/<run_id>_state.json` | The final shared state (attack steps, findings, responses, metrics) |
+| `logs/<run_id>_report.md` | Run report: detection rate, mean time to detect / respond, per-technique table |
+
+### Manual pipeline (midpoint check)
+
+The same attack → detect → respond loop, typed by hand in three terminals:
+
+```bash
+# Terminal 1 — lab
+sudo mn --topo single,3 --switch ovsbr
+mininet> h2 python3 -m http.server 80 &
+mininet> h3 mkdir -p /run/sshd
+mininet> h3 /usr/sbin/sshd
+mininet> h3 nc -lk 8080 &
+
+# Terminal 2 — Snort on the attacker's port, with a one-line ICMP test rule
+echo 'alert icmp any any -> any any (msg:"LAB ICMP test"; sid:1000001;)' > /tmp/test.rules
+sudo snort -c /usr/local/etc/snort/snort.lua -R /tmp/test.rules -i s1-eth1 -A alert_fast
+
+# Terminal 1 — attack
+mininet> h1 nmap -sS -p 1-1000 10.0.0.2
+
+# Terminal 3 — respond, then undo
+sudo ovs-ofctl add-flow s1 "priority=100,ip,nw_src=10.0.0.1,actions=drop"
+sudo ovs-ofctl --strict del-flows s1 "priority=100,ip,nw_src=10.0.0.1"
+```
 
 ## Results
-_Metrics from our final run; link to logs/sample_run/._
+
+_TODO: fill in from our final run._
+
+| Metric | Value |
+|---|---|
+| Detection rate (techniques detected ÷ run) | |
+| Mean time to detect | |
+| Mean time to respond | |
+
+| Technique | Detected? | Notes |
+|---|---|---|
+| Ping sweep | | |
+| SYN top ports | | |
+| Connect scan | | |
+| Service version | | |
+| Slow SYN | | |
+| Fragmented SYN | | |
+
+A complete sample run is in [`logs/sample_run/`](logs/sample_run/).
 
 ## Scope and safety
-_What the scope guard allows, and what is never automated._
+
+- **Lab only.** The controller refuses any target outside `10.0.0.0/24`, and refuses the attacker itself (`h1`). It enforces this in code; it doesn't rely on the prompt.
+- **No raw commands.** Agents pick tools and preset names; the wrappers build the command lines from fixed flag sets.
+- **Bounded runs.** There is a cap on tool calls per turn and on steps per run.
+- **Human approval.** Anything beyond reconnaissance and in-lab blocking (for example, any exploitation step) pauses for a person to approve at the terminal. The answer and the operator's name are logged.
+- **Blocks stay in the lab.** `block_host` only accepts lab sources, and never a target host.
+- **No secrets in git.** The API key lives in a gitignored `.env`; only `.env.example` is committed.
 
 ## Team
-_Names, roles, and a link to CONTRIBUTIONS.md._
+
+| Member | Role | Branch |
+|---|---|---|
+| _name_ | R1 — Lab & IDS | `lab-ids` |
+| _name_ | R2 — Attack Agent | `attack-agent` |
+| _name_ | R3 — Response Agent | `response-agent` |
+| _name_ | R4 — Controller & Integration | `controller` |
+
+Contribution details: [CONTRIBUTIONS.md](CONTRIBUTIONS.md). Work goes through pull requests into `dev`; `main` only gets the milestone tags `v-midpoint` and `v-final`.
