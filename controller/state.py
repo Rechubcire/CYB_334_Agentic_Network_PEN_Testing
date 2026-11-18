@@ -58,6 +58,7 @@ def new_state(cfg: Mapping[str, Any]) -> dict[str, Any]:
         },
         "flags": {
             "response_enabled": flags["response_enabled"],
+            "provider": flags.get("provider", "anthropic"),
             "model": flags["model"],
             "approval_mode": flags["approval_mode"],
             "dry_run": flags["dry_run"],

@@ -17,7 +17,16 @@ from typing import Any, Mapping
 
 from config.settings import PROBE_TYPES, SCAN_TYPES, SETTINGS
 
-ENV_KEYS = ("ANTHROPIC_API_KEY", "DEV_MODEL", "DEMO_MODEL")
+ENV_KEYS = ("LLM_PROVIDER",
+            "ANTHROPIC_API_KEY", "DEV_MODEL", "DEMO_MODEL",
+            "GROQ_API_KEY", "GROQ_DEV_MODEL", "GROQ_DEMO_MODEL")
+
+# Which .env names each provider reads.  LLM_PROVIDER (or --provider) picks one;
+# the other provider's settings can stay filled in, so switching is one word.
+PROVIDER_ENV = {
+    "anthropic": {"key": "ANTHROPIC_API_KEY", "dev": "DEV_MODEL", "demo": "DEMO_MODEL"},
+    "groq":      {"key": "GROQ_API_KEY", "dev": "GROQ_DEV_MODEL", "demo": "GROQ_DEMO_MODEL"},
+}
 
 
 class ConfigError(Exception):
@@ -87,13 +96,19 @@ def load_config(cli_args: Any = None, env_file: str | Path | None = None) -> Map
     if max_steps is not None:
         cfg["limits"]["max_steps"] = int(max_steps)
 
+    provider = (_arg(cli_args, "provider") or env.get("LLM_PROVIDER") or "anthropic").strip().lower()
+    if provider not in PROVIDER_ENV:
+        raise ConfigError(f"LLM_PROVIDER must be one of {sorted(PROVIDER_ENV)}, not {provider!r}")
+    names = PROVIDER_ENV[provider]
+
     model_choice = _arg(cli_args, "model", "dev") or "dev"
-    model = env.get("DEMO_MODEL" if model_choice == "demo" else "DEV_MODEL", "")
+    model = env.get(names["demo"] if model_choice == "demo" else names["dev"], "")
     if dry_run and not model:
         model = "fake-model"           # the dry run never calls the API
 
     cfg["monitoring"]["label_with_llm"] = bool(_arg(cli_args, "label", False))
     cfg["flags"] = {
+        "provider": provider,
         "model": model,
         "model_choice": model_choice,
         "response_enabled": not bool(_arg(cli_args, "no_response", False)),
@@ -104,12 +119,19 @@ def load_config(cli_args: Any = None, env_file: str | Path | None = None) -> Map
         "llm_report": bool(_arg(cli_args, "llm_report", False)),
     }
 
-    # The key is kept out of the frozen config's normal sections so nothing
-    # prints it by accident; the LLM client and the log redactor read it here.
-    cfg["secrets"] = {"anthropic_api_key": env.get("ANTHROPIC_API_KEY", "")}
+    # The keys are kept out of the frozen config's normal sections so nothing
+    # prints them by accident; the LLM client and the redactors read them here.
+    # Both are loaded (if present) so both are always redacted, whichever is in use.
+    cfg["secrets"] = {"anthropic_api_key": env.get("ANTHROPIC_API_KEY", ""),
+                      "groq_api_key": env.get("GROQ_API_KEY", "")}
 
     _check(cfg)
     return _freeze(cfg)
+
+
+def all_secrets(cfg: Mapping[str, Any]) -> list[str]:
+    """Every API key in the config — for the log redactor and the sample-run copy."""
+    return [v for v in cfg.get("secrets", {}).values() if v]
 
 
 def _check(cfg: dict[str, Any]) -> None:
@@ -135,11 +157,13 @@ def _check(cfg: dict[str, Any]) -> None:
     if lab["attacker"] in lab["targets"]:
         raise ConfigError("lab.attacker must not also be a target")
 
+    provider = cfg["flags"]["provider"]
+    names = PROVIDER_ENV[provider]
     if not cfg["flags"]["model"]:
-        which = "DEMO_MODEL" if cfg["flags"]["model_choice"] == "demo" else "DEV_MODEL"
+        which = names["demo"] if cfg["flags"]["model_choice"] == "demo" else names["dev"]
         raise ConfigError(f"no model name: set {which} in .env")
-    if not cfg["flags"]["dry_run"] and not cfg["secrets"]["anthropic_api_key"]:
-        raise ConfigError("ANTHROPIC_API_KEY is empty: fill in .env (copy .env.example)")
+    if not cfg["flags"]["dry_run"] and not cfg["secrets"][f"{provider}_api_key"]:
+        raise ConfigError(f"{names['key']} is empty: fill in .env (copy .env.example)")
     if cfg["flags"]["approval_mode"] not in ("ask", "deny"):
         raise ConfigError("approval mode must be 'ask' or 'deny'")
 

@@ -90,6 +90,25 @@ SETTINGS = {
         "timeout_s": 300,           # a long reply takes minutes, not seconds
         "max_input_chars": 40_000,  # run data sent to the model; oldest steps dropped past this
     },
+
+    # ---------------------------------------------------------- model provider
+    # Which provider is used comes from LLM_PROVIDER in .env (or --provider).
+    "llm": {
+        # A rate-limited reply says how long to wait (retry-after).  Up to this
+        # long we wait and retry; longer (e.g. a daily limit is used up) stops
+        # the run cleanly with "LLM API unavailable".
+        "max_rate_limit_wait_s": 90,
+
+        # Groq free tier: for testing without paying.  Its limits are per minute
+        # and per day (check console.groq.com/settings/limits), so these keep
+        # each request small enough to fit.
+        "groq": {
+            "max_output_tokens": 2048,         # loop agents; gpt-oss counts its hidden reasoning here
+            "reasoning_effort": "low",         # sent to openai/gpt-oss-* models only
+            "report_max_output_tokens": 3500,  # Report Writer on Groq (one request must fit in a minute's tokens)
+            "report_max_input_chars": 10_000,
+        },
+    },
 }
 
 # ------------------------------------------------------------------ scan types

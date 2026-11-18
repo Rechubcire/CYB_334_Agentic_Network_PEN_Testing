@@ -5,7 +5,8 @@ Mininet needs root, so real runs use sudo with the venv's python (sudo drops
 your shell's environment, which is why the API key lives in .env).
 
   --dry-run            fake lab / tools / model: no root, VM or API key needed
-  --model dev|demo     DEV_MODEL (cheap, default) or DEMO_MODEL from .env
+  --model dev|demo     the dev (cheap, default) or demo model from .env
+  --provider anthropic|groq   override LLM_PROVIDER in .env (groq = free tier, for testing)
   --max-steps N        override limits.max_steps
   --no-response        Response Agent off: alerts recorded, nothing blocked
   --approval ask|deny  deny auto-refuses every approval (unattended/test runs)
@@ -30,6 +31,8 @@ def build_parser() -> argparse.ArgumentParser:
                    help="fake lab, tools and model; no root, VM or API key")
     p.add_argument("--model", choices=["dev", "demo"], default="dev",
                    help="which model from .env to use (default: dev)")
+    p.add_argument("--provider", choices=["anthropic", "groq"], default=None,
+                   help="model provider (default: LLM_PROVIDER in .env, else anthropic)")
     p.add_argument("--max-steps", type=int, default=None, metavar="N",
                    help="attack steps per run (default from config/settings.py)")
     p.add_argument("--no-response", action="store_true",

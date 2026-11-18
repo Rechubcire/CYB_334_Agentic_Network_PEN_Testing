@@ -40,8 +40,8 @@ Agents never talk to each other directly. They read and append to one shared JSO
 | Mininet + Open vSwitch | From Ubuntu apt (`mininet`, `openvswitch-switch`) |
 | Snort 3 + LibDAQ 3 | Built from source. _TODO: pin the exact release from `snort -V`_ |
 | nmap, Scapy | From apt (`nmap`, `python3-scapy`) |
-| Python | 3.10 (Ubuntu 22.04 default) in a venv with `anthropic`, `python-dotenv` |
-| LLM API | An Anthropic API key with a monthly spend limit |
+| Python | 3.10 (Ubuntu 22.04 default) in a venv with `requirements.txt` (`anthropic`, `groq`, `python-dotenv`, `pytest`) |
+| LLM API | An Anthropic API key with a monthly spend limit (demo), and optionally a free Groq API key for testing — see [Testing for free with Groq](#testing-for-free-with-groq) |
 
 ## Setup
 
@@ -49,7 +49,7 @@ Agents never talk to each other directly. They read and append to one shared JSO
 
 1. Import the `.ova` (VMware: File → Open; VirtualBox: File → Import Appliance). _TODO: link to the shared `.ova`._
 2. Boot it and open a terminal in `~/CYB_334_Agentic_Network_PEN_Testing`.
-3. `cp .env.example .env` and put your API key in `ANTHROPIC_API_KEY`.
+3. `cp .env.example .env` and put your API key in `ANTHROPIC_API_KEY` (or a Groq key in `GROQ_API_KEY` with `LLM_PROVIDER=groq`).
 4. Skip to [Running it](#running-it).
 
 ### Option B — build it yourself (Ubuntu 22.04)
@@ -92,10 +92,10 @@ git clone git@github.com:Rechubcire/CYB_334_Agentic_Network_PEN_Testing.git \
   ~/CYB_334_Agentic_Network_PEN_Testing
 cd ~/CYB_334_Agentic_Network_PEN_Testing
 python3 -m venv --system-site-packages .venv   # lets the venv import apt's mininet
-.venv/bin/pip install anthropic python-dotenv
+.venv/bin/pip install -r requirements.txt
 
 # 8. API key
-cp .env.example .env                           # then fill in ANTHROPIC_API_KEY and the model names
+cp .env.example .env                           # then fill in ANTHROPIC_API_KEY (and/or GROQ_API_KEY)
 ```
 
 Check the Snort config before the first run:
@@ -136,6 +136,27 @@ Output:
 | `logs/<run_id>_state.json` | The final shared state (attack steps, findings, responses, metrics) |
 | `logs/<run_id>_report.md` | Run report: detection rate, mean time to detect / respond, per-technique table |
 | `logs/<run_id>_report.html` | Only with `--llm-report`: the same results written up as a readable report (open in a browser; print to PDF if needed) |
+
+### Testing for free with Groq
+
+For day-to-day testing you can run the agents on [Groq](https://console.groq.com)'s free tier instead of the paid Anthropic API. Nothing else changes: the controller translates between the two APIs, so the agents, tools, scope guard and logs work the same. Use Anthropic for the recorded and live demo.
+
+1. Create a free key at <https://console.groq.com/keys> (no card needed).
+2. In `.env`, set `GROQ_API_KEY=` and either `LLM_PROVIDER=groq`, or leave it on `anthropic` and add `--provider groq` to a single run.
+3. Check the key, then run a short test:
+
+```bash
+sudo .venv/bin/python -m controller --provider groq --check-api --max-steps 1
+sudo .venv/bin/python -m controller --provider groq --max-steps 8
+```
+
+`GROQ_DEV_MODEL` / `GROQ_DEMO_MODEL` pick the model (`--model dev|demo`); it must be one that supports tool use (`openai/gpt-oss-20b`, `openai/gpt-oss-120b`, `llama-3.3-70b-versatile`, …).
+
+Things to know about the free tier:
+
+- **It is rate-limited per minute and per day, per model** (your exact limits: <https://console.groq.com/settings/limits>). When a per-minute limit is hit the controller waits as long as Groq asks and retries, so runs are slower. When a daily limit is used up the run stops cleanly with `LLM API unavailable`. Keep test runs short with `--max-steps`.
+- **One request must fit in a minute's token limit**, so on Groq the Report Writer (`--llm-report`) sends less run data and writes a shorter report (`config/settings.py` → `llm.groq`).
+- Open models are less reliable at tool use than the demo model: expect more refused calls and more steps without a stated reason. That is a model difference, not a bug — compare with an Anthropic run before tuning prompts.
 
 ### Manual pipeline (midpoint check)
 

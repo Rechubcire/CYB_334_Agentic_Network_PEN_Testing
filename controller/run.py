@@ -28,7 +28,7 @@ import time
 import traceback
 from typing import Any, Callable, Mapping
 
-from config.loader import ConfigError, load_config
+from config.loader import ConfigError, all_secrets, load_config
 from config.settings import REPO_ROOT
 from controller.llm import BudgetExceeded, LLMFatal, LLMUnavailable
 from controller.log import close_log, current_log_path, log_event, open_log
@@ -87,9 +87,9 @@ def main(args: Any) -> int:
         return 2
 
     state = new_state(cfg)
-    open_log(state["run_id"], cfg["paths"]["logs_dir"],
-             secrets=[cfg["secrets"]["anthropic_api_key"]])
-    log_event("run_start", flags=dict(cfg["flags"]), model=cfg["flags"]["model"],
+    open_log(state["run_id"], cfg["paths"]["logs_dir"], secrets=all_secrets(cfg))
+    log_event("run_start", flags=dict(cfg["flags"]), provider=cfg["flags"]["provider"],
+              model=cfg["flags"]["model"],
               git_commit=git_commit(),
               config={"lab": dict(cfg["lab"]), "limits": dict(cfg["limits"])})
 

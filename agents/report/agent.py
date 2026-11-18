@@ -31,9 +31,10 @@ from __future__ import annotations
 import json
 import re
 from pathlib import Path
-from typing import Any, Mapping, Optional
+from typing import Any, Iterable, Mapping, Optional
 
 from agents.common import load_prompt
+from config.loader import all_secrets
 from controller.llm import call_model
 from controller.log import log_event
 from controller.metrics import compute_metrics, technique_of
@@ -90,6 +91,7 @@ def build_report_data(state: Mapping[str, Any]) -> dict[str, Any]:
         "run": {
             "run_id": state.get("run_id"),
             "started_at": state.get("started_at"),
+            "provider": flags.get("provider", "anthropic"),
             "model": flags.get("model"),
             "stop_reason": state.get("stop"),
             "response_agent_enabled": flags.get("response_enabled"),
@@ -170,16 +172,17 @@ def extract_html(text: Optional[str]) -> Optional[str]:
     return html[: end + len("</html>")]
 
 
-def make_safe(html: str, secret: str = "") -> str:
-    """Remove scripts, put the CSP first, and redact the API key if it somehow
+def make_safe(html: str, secrets: Iterable[str] = ()) -> str:
+    """Remove scripts, put the CSP first, and redact any API key if it somehow
     appears.  The CSP goes straight after the doctype, before <html>: browsers
     then place it first in <head>, so it applies to everything after it — even
     if the model wrote an element before its own <head>."""
     html = _SCRIPT_BLOCK.sub("", html)
     html = _SCRIPT_TAG.sub("", html)
     html = _DOCTYPE.sub("", html, count=1).lstrip()
-    if secret and len(secret) >= 8:
-        html = html.replace(secret, "[redacted]")
+    for secret in secrets:
+        if secret and len(secret) >= 8:
+            html = html.replace(secret, "[redacted]")
     return f"<!DOCTYPE html>\n{CSP_META}\n{html}\n"
 
 
@@ -190,6 +193,15 @@ def _reply_text(response: Any) -> str:
         if kind == "text":
             parts.append(block.get("text") if isinstance(block, Mapping) else getattr(block, "text", ""))
     return "".join(p or "" for p in parts)
+
+
+def report_limits(cfg: Mapping[str, Any]) -> tuple[int, int]:
+    """(max output tokens, max input chars).  Groq's free tier caps tokens per
+    minute, and one request must fit inside that, so it gets smaller limits."""
+    if cfg["flags"].get("provider") == "groq":
+        groq = cfg["llm"]["groq"]
+        return groq["report_max_output_tokens"], groq["report_max_input_chars"]
+    return cfg["report"]["max_output_tokens"], cfg["report"]["max_input_chars"]
 
 
 def report_path(state: Mapping[str, Any]) -> Path:
@@ -217,13 +229,13 @@ def write_llm_report(cfg: Mapping[str, Any], state: dict, llm: Any = None) -> Op
     if not state.get("metrics"):
         compute_metrics(state)
 
-    settings = cfg["report"]
-    data = fit_to_size(build_report_data(state), settings["max_input_chars"])
+    max_out, max_chars = report_limits(cfg)
+    data = fit_to_size(build_report_data(state), max_chars)
     messages = [{"role": "user", "content": build_user_message(data)}]
 
     caller = llm.call_model if llm is not None else call_model
     response = caller(cfg, AGENT, load_prompt(PROMPT_FILE), [], messages, state,
-                      max_tokens=settings["max_output_tokens"], timeout_s=settings["timeout_s"])
+                      max_tokens=max_out, timeout_s=cfg["report"]["timeout_s"])
 
     if getattr(response, "stop_reason", None) == "max_tokens":
         log_event("error", AGENT, where="report",
@@ -236,7 +248,7 @@ def write_llm_report(cfg: Mapping[str, Any], state: dict, llm: Any = None) -> Op
         return None
 
     path = report_path(state)
-    path.write_text(make_safe(html, cfg["secrets"]["anthropic_api_key"]), encoding="utf-8")
+    path.write_text(make_safe(html, all_secrets(cfg)), encoding="utf-8")
     log_event("decision", AGENT, report_file=path.name, overall_risk=data["overall_risk"],
               omitted_oldest=data.get("omitted_oldest"))
     return str(path)

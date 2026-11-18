@@ -101,7 +101,7 @@ def test_extract_html_rejects_non_documents(text):
 def test_make_safe_removes_scripts_and_puts_the_policy_first():
     evil = ('<!doctype html><html><script>fetch("http://x")</script><head><SCRIPT src="a.js"></SCRIPT>'
             f'</head><body>{KEY}<script>alert(1)</body></html>')
-    out = ra.make_safe(evil, KEY)
+    out = ra.make_safe(evil, [KEY])
     assert "<script" not in out.lower()
     assert out.startswith("<!DOCTYPE html>\n" + ra.CSP_META)
     assert out.lower().count("<!doctype") == 1

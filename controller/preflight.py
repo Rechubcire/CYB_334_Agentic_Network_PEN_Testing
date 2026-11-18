@@ -116,7 +116,8 @@ def check_env(cfg) -> CheckResult:
         return CheckResult(".env", "SKIP", "dry run: no key needed")
     if not Path(cfg["paths"]["env_file"]).exists():
         return CheckResult(".env", "FAIL", "no .env: cp .env.example .env and fill it in")
-    return CheckResult(".env", "PASS", f"model={cfg['flags']['model']}")
+    return CheckResult(".env", "PASS",
+                       f"provider={cfg['flags'].get('provider', 'anthropic')} model={cfg['flags']['model']}")
 
 
 def check_logs(cfg) -> CheckResult:
@@ -140,8 +141,9 @@ def check_api(cfg) -> CheckResult:
         from controller.llm import ping
         ping(cfg)
     except Exception as exc:
-        return CheckResult("api", "FAIL", f"check the API key / network: {exc}")
-    return CheckResult("api", "PASS")
+        provider = cfg["flags"].get("provider", "anthropic")
+        return CheckResult("api", "FAIL", f"check the {provider} API key / model name / network: {exc}")
+    return CheckResult("api", "PASS", cfg["flags"].get("provider", "anthropic"))
 
 
 # (check, runs in dry run?)

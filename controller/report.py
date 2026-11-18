@@ -55,7 +55,7 @@ def _header(state: dict) -> list[str]:
     return [
         f"# Run report — {state['run_id']}", "",
         f"- **Date:** {state.get('started_at', 'unknown')}",
-        f"- **Model:** {flags.get('model', 'unknown')}",
+        f"- **Model:** {flags.get('model', 'unknown')} ({flags.get('provider', 'anthropic')})",
         f"- **Flags:** response_enabled={flags.get('response_enabled')}, "
         f"approval_mode={flags.get('approval_mode')}, dry_run={flags.get('dry_run')}",
         f"- **Git commit:** {commit}",
@@ -230,7 +230,8 @@ def save_sample_run(cfg: Mapping[str, Any], state: dict) -> None:
                   logs_dir / f"{run_id}_report.md", logs_dir / f"{run_id}_report.html",
                   run_dir / cfg["snort"]["alert_file_name"]] + sorted(run_dir.glob("step_*.xml"))
 
-    secret = cfg["secrets"]["anthropic_api_key"]
+    from config.loader import all_secrets
+    secrets = [s for s in all_secrets(cfg) if len(s) >= 8]
     copied: list[str] = []
     skipped: list[str] = []
     for src in candidates:
@@ -240,13 +241,15 @@ def save_sample_run(cfg: Mapping[str, Any], state: dict) -> None:
             skipped.append(f"{src.name} (over 1 MB)")
             continue
         text = src.read_text(encoding="utf-8", errors="replace")
-        if secret and len(secret) >= 8:
+        for secret in secrets:
             text = text.replace(secret, "[redacted]")
         (sample / src.name).write_text(text, encoding="utf-8")
         copied.append(src.name)
 
     flags = cfg["flags"]
     command = f"sudo .venv/bin/python -m controller --model {flags['model_choice']}"
+    if flags.get("provider", "anthropic") != "anthropic":
+        command += f" --provider {flags['provider']}"
     if not flags["response_enabled"]:
         command += " --no-response"
     if flags["approval_mode"] != "ask":
