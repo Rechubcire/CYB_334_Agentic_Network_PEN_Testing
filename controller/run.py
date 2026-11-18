@@ -171,9 +171,10 @@ def start_runtime(cfg: Mapping[str, Any], state: dict, runtime: dict) -> None:
     from ids.alerts import AlertReader
     from ids.snort_runner import config_test, start_snort
     from lab.services import start_services
-    from lab.topology import start_lab
+    from lab.topology import set_net, start_lab
 
     runtime["net"] = start_lab(cfg)
+    set_net(runtime["net"])            # so the nmap/Scapy handlers can run "IN h1"
     start_services(cfg, runtime["net"])
     config_test(cfg)
     runtime["snort"] = start_snort(cfg, state["run_dir"])
@@ -193,6 +194,8 @@ def stop_runtime(cfg: Mapping[str, Any], state: dict, runtime: dict) -> None:
         _safe("stop_snort", stop_snort, runtime["snort"])
     if runtime.get("net") is not None:
         _safe("stop_lab", stop_lab, runtime["net"])
+        from lab.topology import set_net
+        set_net(None)
     log_event("cleanup", active_blocks_left=list(state["active_blocks"].keys()))
 
 

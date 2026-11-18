@@ -67,11 +67,46 @@ def stop_lab(net) -> None:
     raise NotImplementedError("TODO(R1): stop_lab — Pseudocode §8")
 
 
+# ------------------------------------------------- the running network handle
+# Tool handlers only get (cfg, args, state), and the state must stay JSON, so
+# the live Mininet object is kept here.  controller.run.start_runtime() calls
+# set_net() right after start_lab(); stop_runtime() clears it.
+_NET = None
+
+
+def set_net(net) -> None:
+    global _NET
+    _NET = net
+
+
+def get_net():
+    """The running Mininet network. Raises if the lab is not up (e.g. a handler
+    called outside a real run) instead of silently running on the VM itself."""
+    if _NET is None:
+        raise RuntimeError("lab is not running (no Mininet network)")
+    return _NET
+
+
 def run_in_host(net, host: str, argv: list[str], timeout: float) -> tuple[int, str]:
     """Run a command inside a Mininet host's namespace and return (exit code, output).
 
     Shared helper for the nmap / scapy wrappers and services (Pseudocode: "IN h1").
     Always an argument list — never a shell string built from model input.
-    Hint: net.get(host).popen(argv, ...) gives a Popen you can .communicate(timeout=).
+    On timeout the process is killed and subprocess.TimeoutExpired is re-raised,
+    so the caller can close its step with "timed out".  (Owner: R2, shared with R1)
     """
-    raise NotImplementedError("TODO(R1): run_in_host — shared by R1/R2")
+    import subprocess
+
+    if not isinstance(argv, list) or not all(isinstance(a, str) for a in argv):
+        raise TypeError("run_in_host needs an argument list of strings")
+    # Mininet's Host.popen runs argv inside the host's namespace (via mnexec);
+    # a list (not a string) means no shell is involved.
+    proc = net.get(host).popen(argv, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    try:
+        out, _ = proc.communicate(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        proc.kill()
+        proc.communicate()
+        raise
+    text = out.decode("utf-8", "replace") if isinstance(out, bytes) else (out or "")
+    return proc.returncode, text

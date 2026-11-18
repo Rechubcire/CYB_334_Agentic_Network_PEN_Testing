@@ -119,8 +119,13 @@ SETTINGS = {
 #   needs_ports : the model must pass a ports list
 #   ports_optional : ports may be passed; otherwise nmap's default/top ports
 #   timeout_key : which entry of SETTINGS["timeouts"] applies
+#
+# ping_sweep uses --disable-arp-ping: on a local subnet nmap (as root) would
+# otherwise discover hosts by ARP, and the Response Agent's drop flow
+# ("ip,nw_src=...") does not drop ARP — a blocked sweep would still see every
+# host up.  ICMP/TCP discovery probes ARE dropped, so the block becomes visible.
 SCAN_TYPES = {
-    "ping_sweep":      {"flags": ["-sn"],                       "needs_ports": False, "ports_optional": False, "timeout_key": "tool_s"},
+    "ping_sweep":      {"flags": ["-sn", "--disable-arp-ping"], "needs_ports": False, "ports_optional": False, "timeout_key": "tool_s"},
     "syn_top_ports":   {"flags": ["-sS", "--top-ports", "100"], "needs_ports": False, "ports_optional": False, "timeout_key": "tool_s"},
     "connect_scan":    {"flags": ["-sT"],                       "needs_ports": False, "ports_optional": True,  "timeout_key": "tool_s"},
     "service_version": {"flags": ["-sV"],                       "needs_ports": True,  "ports_optional": False, "timeout_key": "tool_s"},
