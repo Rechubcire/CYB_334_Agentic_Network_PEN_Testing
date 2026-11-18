@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Hand-made sample: the same scan after the drop flow is installed on s1.
+     The host still answers ARP (up), but every asked port is filtered. -->
+<nmaprun scanner="nmap" args="nmap -n -sS -p 80 -oX step_5.xml 10.0.0.2" start="1764526900" version="7.80" xmloutputversion="1.04">
+  <scaninfo type="syn" protocol="tcp" numservices="1" services="80"/>
+  <host starttime="1764526900" endtime="1764526902">
+    <status state="up" reason="arp-response" reason_ttl="0"/>
+    <address addr="10.0.0.2" addrtype="ipv4"/>
+    <hostnames/>
+    <ports>
+      <port protocol="tcp" portid="80">
+        <state state="filtered" reason="no-response" reason_ttl="0"/>
+        <service name="http" method="table" conf="3"/>
+      </port>
+    </ports>
+  </host>
+  <runstats>
+    <finished time="1764526902" timestr="Sun Nov 30 18:21:42 2026" elapsed="2.05" summary="Nmap done; 1 IP address (1 host up) scanned in 2.05 seconds" exit="success"/>
+    <hosts up="1" down="0" total="1"/>
+  </runstats>
+</nmaprun>

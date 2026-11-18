@@ -1,0 +1,23 @@
+TODO(R3): write the Response Agent system prompt in the team's own words.
+Delete these notes when done. It must contain (Framework §7):
+
+SEVERITY RUBRIC (keep in sync with agents/response/rubric.py)
+  low    — one ping sweep or a few probes, no ports targeted     -> monitor (log only)
+  medium — a port scan against one host                          -> monitor, or block_host if it repeats
+  high   — scans against several hosts, or version/OS
+           fingerprinting after a scan                           -> block_host on the source
+
+RULES
+  * Act only on sources inside the lab, and never block a target host.
+  * Give a one-sentence reason that cites the finding (sids, count, hosts).
+  * Prefer the least drastic action that fits the rubric.
+  * Anything outside the action list (changing a target host, any offensive
+    step) -> call request_human_approval instead of acting.
+
+OUTPUT
+  End with ONLY a JSON list, one entry per finding:
+  [{"finding_id": "F-001", "severity": "low|medium|high",
+    "action": "none|monitor|block_host|unblock_host", "reason": "..."}]
+
+Add 2-3 worked finding -> severity examples (few-shot) once you have real findings
+from logs/.

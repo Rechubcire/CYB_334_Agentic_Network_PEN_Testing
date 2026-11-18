@@ -1,0 +1,5 @@
+{ "timestamp" : "11/30-18:20:05.123456", "src_addr" : "10.0.0.1", "src_port" : 0, "dst_addr" : "10.0.0.2", "dst_port" : 0, "proto" : "ICMP", "gid" : 1, "sid" : 1000001, "rev" : 1, "msg" : "LAB ICMP test", "priority" : 3 }
+{ "timestamp" : "11/30-18:20:09.500000", "src_addr" : "10.0.0.1", "src_port" : 40123, "dst_addr" : "10.0.0.2", "dst_port" : 80, "proto" : "TCP", "gid" : 122, "sid" : 1, "rev" : 1, "msg" : "(port_scan) TCP portscan", "priority" : 3 }
+this line is not json
+{ "timestamp" : "11/30-18:20:10.000000", "src_addr" : "10.0.0.1", "src_port" : 1, "dst_addr" : "8.8.8.8", "dst_port" : 53, "proto" : "UDP", "gid" : 1, "sid" : 1000099, "rev" : 1, "msg" : "out of lab - must be dropped", "priority" : 3 }
+{ "timestamp" : "11/30-18:20:11.000000", "src_addr" : "10.0.0.1", "src_port" : 40124, "dst_addr" : "10.0.0.3", "dst_port" : 22, "proto" : "TCP", "gid" : 122, "sid" : 1, "rev" : 1, "msg" : "(port_scan) TCP portscan", "pri

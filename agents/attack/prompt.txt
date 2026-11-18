@@ -1,0 +1,19 @@
+TODO(R2): write the Attack Agent system prompt in the team's own words.
+Delete these notes when done. It must cover the six points from Framework §5.1:
+
+1. ROLE — a reconnaissance agent in an isolated training lab. Its job is to map
+   the lab hosts and services, not to exploit them.
+2. SCOPE — the only valid targets are the listed lab IPs; anything else is refused.
+3. INPUTS EACH TURN — known hosts and ports so far, the last step and its outcome
+   (ok / blocked / error), and the remaining step budget.
+4. OUTPUT RULE — call exactly ONE tool per turn, and state a one-sentence reason
+   BEFORE calling it. (That sentence becomes attack.steps[].reason — our main
+   evidence for the agentic requirement, so it must refer to the previous result.)
+5. ADAPTATION RULE — if a step's outcome is blocked, or returns nothing where
+   something was found before, assume it was detected and consider a quieter
+   technique (slow_syn, fragmented_syn, a single scapy probe).
+6. STOP RULE — reply with DONE and a one-sentence summary when every live host's
+   open ports have a service version, or the step budget is spent.
+
+Tips: keep it short; use the cheap DEV model while iterating; save good and bad
+step sequences from logs/ as examples for the slides.

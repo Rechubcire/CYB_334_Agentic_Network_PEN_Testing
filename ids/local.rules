@@ -1,0 +1,28 @@
+# ids/local.rules — our Snort 3 rules.   (Owner: R1 · Framework §6.2, Pseudocode §9.1)
+#
+# Conventions
+#   * Our SIDs are 1000000 and up — never clash with community rules.
+#   * Every msg starts with "LAB " so our alerts are easy to tell apart.
+#   * One or more rules per Attack Agent technique (config/settings.py SCAN_TYPES).
+#   * Validate after every edit:  snort -c <stock> -R ids/local.rules -T
+#   * Keep a before/after note in docs/results.md for every tuning change.
+#
+# SID plan (reserve blocks so people don't collide)
+#   1000001-1000009  ICMP / ping sweep
+#   1000010-1000019  SYN scans (syn_top_ports, slow_syn)
+#   1000020-1000029  connect_scan
+#   1000030-1000039  service_version (nmap probe payloads)
+#   1000040-1000049  fragmented_syn
+#   1000050-1000059  os_detect
+#   1000060-1000069  scapy probes (fin / xmas / null / ack)
+
+# Midpoint smoke test (Setup Guide Step 6): fires on any ping inside the lab.
+alert icmp any any -> any any ( msg:"LAB ICMP test"; sid:1000001; rev:1; )
+
+# TODO(R1): ping_sweep      — ICMP echo requests from the attacker to lab hosts       (expect: caught)
+# TODO(R1): syn_top_ports   — port_scan inspector + threshold on SYNs from one source (expect: caught)
+# TODO(R1): connect_scan    — port_scan inspector (full handshakes to many ports)     (expect: caught)
+# TODO(R1): service_version — nmap probe payloads to open ports                       (expect: sometimes)
+# TODO(R1): slow_syn        — same SYNs spread over minutes; longer threshold window  (expect: missed at first — tuning story)
+# TODO(R1): fragmented_syn  — tiny IP fragments to lab hosts                          (expect: depends on defrag settings)
+# TODO(R1): scapy fin/xmas/null — TCP flag combinations no normal stack sends         (expect: caught with flags: rules)

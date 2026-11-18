@@ -1,0 +1,5 @@
+# Installed into the venv (created with --system-site-packages so it can see
+# apt's mininet and scapy):   .venv/bin/pip install -r requirements.txt
+anthropic>=0.40
+python-dotenv>=1.0
+pytest>=7.0

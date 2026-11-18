@@ -1,0 +1,117 @@
+"""
+config/settings.py — every number the code depends on lives here.  (Owner: R4)
+
+Tuning should never mean editing logic: change a value here (or override it
+from the command line) instead.  Values are the starting points from
+Pseudocode §3.1.  Secrets and model names do NOT live here — they come from
+.env (see config/loader.py).
+
+Nothing in this file is read directly by agents.  The controller loads it once
+through config.loader.load_config(), validates it, and hands a read-only copy
+to everything else.
+"""
+
+from pathlib import Path
+
+# Repo root, resolved from this file so the code works no matter which
+# directory `sudo .venv/bin/python -m controller` is started from.
+REPO_ROOT = Path(__file__).resolve().parent.parent
+
+SETTINGS = {
+    # ------------------------------------------------------------------ lab
+    "lab": {
+        "cidr": "10.0.0.0/24",
+        "attacker": "10.0.0.1",                 # h1
+        "targets": ["10.0.0.2", "10.0.0.3"],    # h2 (web), h3 (ssh + listener)
+        "switch": "s1",
+        "ids_port": "s1-eth1",                  # h1's switch port; Snort listens here
+    },
+
+    # --------------------------------------------------------------- limits
+    "limits": {
+        "max_steps": 25,                 # attack steps per run
+        "max_tool_calls_per_turn": 3,    # Attack Agent is further limited to 1 per reply
+        "max_llm_calls_per_turn": 6,     # stops a model that never finishes a turn
+        "max_tokens_per_run": 400_000,   # input + output, whole run
+        "max_output_tokens": 1024,       # per API call
+    },
+
+    # ------------------------------------------------------------- timeouts (s)
+    "timeouts": {
+        "tool_s": 120,
+        "slow_scan_s": 600,
+        "scapy_s": 10,
+        "flow_s": 15,
+        "snort_flush_s": 3,
+        "snort_start_s": 15,
+        "lab_up_s": 10,
+    },
+
+    # ------------------------------------------------------------- findings
+    "findings": {
+        "group_window_s": 10,   # alerts with same (src, dst, sid) inside this window = one finding
+        "link_slack_s": 30,     # how long after a step ends an alert can still be linked to it
+    },
+
+    # ------------------------------------------------------------- approval
+    "approval": {
+        "intrusive_scan_types": ["os_detect"],
+        "timeout_s": 120,
+    },
+
+    # ---------------------------------------------------------------- snort
+    # R1: confirm these paths on the pinned Snort build (`snort -V`).
+    "snort": {
+        "binary": "snort",
+        "stock_config": "/usr/local/etc/snort/snort.lua",
+        "overrides": str(REPO_ROOT / "ids" / "snort.lua"),
+        "rules": str(REPO_ROOT / "ids" / "local.rules"),
+        "alert_file_name": "alert_json.txt",
+        "pinned_version": "TODO(R1): paste `snort -V` output here",
+    },
+
+    # ---------------------------------------------------------------- paths
+    "paths": {
+        "logs_dir": str(REPO_ROOT / "logs"),
+        "sample_run_dir": str(REPO_ROOT / "logs" / "sample_run"),
+        "env_file": str(REPO_ROOT / ".env"),
+    },
+
+    # ---------------------------------------------------------- monitoring
+    "monitoring": {
+        "label_with_llm": False,   # turned on by --label
+    },
+}
+
+# ------------------------------------------------------------------ scan types
+# The ONLY nmap flag sets the system can ever run.  The model sees the names;
+# the wrapper owns the flags.  Every scan also gets `-n` and `-oX <file>`
+# added by agents/attack/nmap_wrapper.py (Pseudocode §10.2).
+#
+#   needs_ports : the model must pass a ports list
+#   ports_optional : ports may be passed; otherwise nmap's default/top ports
+#   timeout_key : which entry of SETTINGS["timeouts"] applies
+SCAN_TYPES = {
+    "ping_sweep":      {"flags": ["-sn"],                       "needs_ports": False, "ports_optional": False, "timeout_key": "tool_s"},
+    "syn_top_ports":   {"flags": ["-sS", "--top-ports", "100"], "needs_ports": False, "ports_optional": False, "timeout_key": "tool_s"},
+    "connect_scan":    {"flags": ["-sT"],                       "needs_ports": False, "ports_optional": True,  "timeout_key": "tool_s"},
+    "service_version": {"flags": ["-sV"],                       "needs_ports": True,  "ports_optional": False, "timeout_key": "tool_s"},
+    "slow_syn":        {"flags": ["-sS", "-T1"],                "needs_ports": True,  "ports_optional": False, "timeout_key": "slow_scan_s"},
+    "fragmented_syn":  {"flags": ["-sS", "-f"],                 "needs_ports": True,  "ports_optional": False, "timeout_key": "tool_s"},
+    "os_detect":       {"flags": ["-O"],                        "needs_ports": False, "ports_optional": False, "timeout_key": "tool_s"},
+}
+
+# Single-packet probes the Attack Agent can send with Scapy (Pseudocode §10.5).
+PROBE_TYPES = {
+    "syn":  "S",
+    "fin":  "F",
+    "xmas": "FPU",
+    "null": "",
+    "ack":  "A",
+}
+
+# Scan types / probes counted as "quiet" when measuring adaptation (§14).
+QUIET_TECHNIQUES = ["slow_syn", "fragmented_syn", "scapy_probe"]
+
+# Agent names used in the registry, the log and summary_for().
+AGENTS = ("attack", "monitoring", "response")

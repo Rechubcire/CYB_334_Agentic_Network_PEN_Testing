@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Hand-made sample shaped like `nmap -n -sV -p 80 -oX ... 10.0.0.2`.
+     Replace with real files saved from the midpoint scans (R2). -->
+<nmaprun scanner="nmap" args="nmap -n -sV -p 80 -oX step_3.xml 10.0.0.2" start="1764526805" version="7.80" xmloutputversion="1.04">
+  <scaninfo type="syn" protocol="tcp" numservices="1" services="80"/>
+  <host starttime="1764526805" endtime="1764526811">
+    <status state="up" reason="arp-response" reason_ttl="0"/>
+    <address addr="10.0.0.2" addrtype="ipv4"/>
+    <address addr="00:00:00:00:00:02" addrtype="mac"/>
+    <hostnames/>
+    <ports>
+      <port protocol="tcp" portid="80">
+        <state state="open" reason="syn-ack" reason_ttl="64"/>
+        <service name="http" product="SimpleHTTPServer" version="0.6" extrainfo="Python 3.10.12" method="probed" conf="10"/>
+      </port>
+    </ports>
+  </host>
+  <runstats>
+    <finished time="1764526811" timestr="Sun Nov 30 18:20:11 2026" elapsed="6.21" summary="Nmap done; 1 IP address (1 host up) scanned in 6.21 seconds" exit="success"/>
+    <hosts up="1" down="0" total="1"/>
+  </runstats>
+</nmaprun>
