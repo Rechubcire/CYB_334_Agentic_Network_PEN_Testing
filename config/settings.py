@@ -91,6 +91,15 @@ SETTINGS = {
         "max_input_chars": 40_000,  # run data sent to the model; oldest steps dropped past this
     },
 
+    # ------------------------------------------------------ response (rubric)
+    # Inputs to the code copy of the severity rubric (agents/response/rubric.py,
+    # Pseudocode §12.1). The prompt holds the same rubric in words.
+    "response": {
+        "scan_gids": [122],        # Snort generator ids that mean "port scan": 122 = port_scan inspector
+        "scan_sids": [],           # TODO(R1): our scan SIDs from ids/local.rules, filled once that file exists
+        "rubric_window_s": 60,     # "hosts hit" window: distinct dst from one src within this many seconds
+    },
+
     # ---------------------------------------------------------- model provider
     # Which provider is used comes from LLM_PROVIDER in .env (or --provider).
     "llm": {
