@@ -94,8 +94,36 @@ def next_id(prefix: str, items: list) -> str:
     return f"{prefix}-{len(items) + 1:03d}"
 
 
-# ------------------------------------------------------------------- TODO (R4)
+# ------------------------------------------------------------------ summaries
 SUMMARY_MAX_CHARS = 4000
+SHORT_RESULT_CHARS = 200
+LAST_STEPS_FOR_ATTACK = 3
+LAST_RESPONSES_FOR_RESPONSE = 5
+
+
+def _short(value: Any, limit: int = SHORT_RESULT_CHARS) -> str:
+    """A compact one-line view of any value, cut to `limit` characters."""
+    text = value if isinstance(value, str) else json.dumps(value, separators=(",", ":"), default=str)
+    return text if len(text) <= limit else text[: limit - 3] + "..."
+
+
+def _compact(summary: Mapping[str, Any]) -> str:
+    return json.dumps(summary, separators=(",", ":"), default=str, ensure_ascii=False)
+
+
+def _findings_view(findings: list, with_label: bool) -> list[dict]:
+    """The finding fields an agent needs (no timestamps beyond first_seen)."""
+    keep = ["id", "src", "dst", "snort_sids", "msg", "alert_count", "first_seen",
+            "linked_attack_step"]
+    if with_label:
+        keep.append("label")
+    return [{k: f.get(k) for k in keep if k in f} for f in findings]
+
+
+def _unanswered(state: Mapping[str, Any]) -> list[dict]:
+    """Findings that have no response yet: 'new' from the Response Agent's view."""
+    answered = {r.get("finding_id") for r in state.get("responses", [])}
+    return [f for f in state.get("findings", []) if f.get("id") not in answered]
 
 
 def summary_for(agent: str, state: Mapping[str, Any]) -> str:
@@ -109,5 +137,68 @@ def summary_for(agent: str, state: Mapping[str, Any]) -> str:
                     scope.attacker, scope.targets
     Return compact JSON; while it is longer than SUMMARY_MAX_CHARS, drop the
     oldest step / response.  Never include raw tool output or the API key.
+
+    Read-only: this never changes the state.  (The one-shot `warnings` are
+    cleared by agent_loop.run_agent_turn after they have been shown.)
+
+    Two choices the pseudocode leaves open:
+      * "new findings" for the response agent = findings with no response yet.
+      * "new findings without labels" for the monitoring agent = findings whose
+        label is still empty.
+    `trim` below lists, per agent, what is dropped first when the text is too long.
     """
-    raise NotImplementedError("TODO(R4): summary_for — Pseudocode §3.2")
+    scope = state["scope"]
+    counters = state["counters"]
+    limits = state["limits"]
+
+    if agent == "attack":
+        steps = state["attack"]["steps"][-LAST_STEPS_FOR_ATTACK:]
+        summary: dict[str, Any] = {
+            "lab_subnet": scope["allowed_cidr"],
+            "targets": list(scope["targets"]),
+            "known_hosts": list(state["attack"]["known_hosts"]),
+            "last_steps": [
+                {"step": s.get("step"), "tool": s.get("tool"), "args": s.get("args"),
+                 "outcome": s.get("outcome"), "result": _short(s.get("result_summary"))}
+                for s in steps
+            ],
+            "steps_left": max(0, limits["max_steps"] - counters["steps"]),
+            "warnings": list(state.get("warnings", [])),
+        }
+        trim = ["last_steps", "known_hosts"]
+
+    elif agent == "monitoring":
+        unlabeled = [f for f in state.get("findings", []) if not f.get("label")]
+        summary = {"findings": _findings_view(unlabeled, with_label=False)}
+        trim = ["findings"]
+
+    elif agent == "response":
+        responses = state.get("responses", [])[-LAST_RESPONSES_FOR_RESPONSE:]
+        summary = {
+            "attacker": scope["attacker"],
+            "targets": list(scope["targets"]),
+            "new_findings": _findings_view(_unanswered(state), with_label=True),
+            "active_blocks": dict(state.get("active_blocks", {})),
+            "last_responses": [
+                {"id": r.get("id"), "finding_id": r.get("finding_id"),
+                 "severity": r.get("severity"), "action": r.get("action"),
+                 "reason": _short(r.get("reason"))}
+                for r in responses
+            ],
+        }
+        trim = ["last_responses", "new_findings"]
+
+    else:
+        raise ValueError(f"summary_for: unknown agent {agent!r}")
+
+    text = _compact(summary)
+    while len(text) > SUMMARY_MAX_CHARS:
+        # drop the OLDEST entry (front of the list) of the first list that still has any
+        for key in trim:
+            if summary.get(key):
+                summary[key] = summary[key][1:]
+                break
+        else:
+            break              # nothing left to drop; return what we have
+        text = _compact(summary)
+    return text

@@ -101,6 +101,7 @@ def load_config(cli_args: Any = None, env_file: str | Path | None = None) -> Map
         "dry_run": dry_run,
         "save_sample": bool(_arg(cli_args, "save_sample", False)),
         "check_api": bool(_arg(cli_args, "check_api", False)),
+        "llm_report": bool(_arg(cli_args, "llm_report", False)),
     }
 
     # The key is kept out of the frozen config's normal sections so nothing

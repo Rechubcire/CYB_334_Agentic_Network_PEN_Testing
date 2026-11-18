@@ -22,8 +22,22 @@ class FakeLLM:
         self.replies = list(replies)
         self.sent: list[dict] = []
 
-    def call_model(self, *args: Any, **kwargs: Any):
-        raise NotImplementedError("TODO: FakeLLM.call_model — Pseudocode §17.1")
+    def call_model(self, cfg: Any, agent: str, system_prompt: str, tools: list,
+                   messages: list, state: dict, **options: Any):
+        """Same signature as controller.llm.call_model (options = max_tokens,
+        timeout_s).  Returns the next scripted reply, records what it was sent,
+        and keeps the state's counters the way the real client would."""
+        # snapshot: the loop keeps appending to `messages` after this call returns
+        self.sent.append({"agent": agent, "system": system_prompt, "messages": list(messages),
+                          "options": options})
+        if not self.replies:
+            raise AssertionError("FakeLLM ran out of scripted replies")
+        reply = self.replies.pop(0)
+        usage = getattr(reply, "usage", None)
+        state["counters"]["llm_calls"] += 1
+        state["counters"]["tokens_in"] += int(getattr(usage, "input_tokens", 0) or 0)
+        state["counters"]["tokens_out"] += int(getattr(usage, "output_tokens", 0) or 0)
+        return reply
 
 
 class FakeLab:

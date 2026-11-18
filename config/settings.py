@@ -81,6 +81,15 @@ SETTINGS = {
     "monitoring": {
         "label_with_llm": False,   # turned on by --label
     },
+
+    # ------------------------------------------------------- report writer
+    # The optional end-of-run HTML report (agents/report/, turned on by
+    # --llm-report).  One model call, so it gets its own, larger limits.
+    "report": {
+        "max_output_tokens": 8000,  # a full HTML page is much longer than an agent turn
+        "timeout_s": 300,           # a long reply takes minutes, not seconds
+        "max_input_chars": 40_000,  # run data sent to the model; oldest steps dropped past this
+    },
 }
 
 # ------------------------------------------------------------------ scan types

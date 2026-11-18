@@ -25,6 +25,7 @@ Once the attacker gets blocked, a noisy scan stops working. The Attack Agent not
 | Attack Agent (`agents/attack/`) | Chooses the next probe through structured tools (`nmap_scan`, `scapy_probe`). It picks a scan *type* by name; the wrapper owns the actual flags. |
 | Monitoring Agent (`agents/monitoring/`) | Parses Snort 3 `alert_json` output into findings; an optional LLM step groups and labels them. |
 | Response Agent (`agents/response/`) | Rates severity (low / medium / high) and picks `monitor`, `block_host` or `unblock_host`. |
+| Report Writer (`agents/report/`) | Optional (`--llm-report`). One model call after the run ends: turns the final state and metrics into a readable HTML report. The numbers are computed in code first; the model only writes them up. |
 | Lab (`lab/`) | Mininet topology: attacker `h1` (10.0.0.1), switch `s1`, targets `h2` (10.0.0.2: HTTP) and `h3` (10.0.0.3: SSH, TCP 8080). |
 | IDS (`ids/`) | Our `snort.lua` overrides (`port_scan` inspector, `alert_json` logger) and `local.rules` (SIDs 1,000,000+). Snort listens on `s1-eth1`. |
 
@@ -134,6 +135,7 @@ Output:
 | `logs/<run_id>.jsonl` | One JSON line per event: LLM calls, tool requests, refusals, approvals, results, decisions |
 | `logs/<run_id>_state.json` | The final shared state (attack steps, findings, responses, metrics) |
 | `logs/<run_id>_report.md` | Run report: detection rate, mean time to detect / respond, per-technique table |
+| `logs/<run_id>_report.html` | Only with `--llm-report`: the same results written up as a readable report (open in a browser; print to PDF if needed) |
 
 ### Manual pipeline (midpoint check)
 

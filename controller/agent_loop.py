@@ -12,8 +12,17 @@ Read first: docs.claude.com -> Agents and tools -> Tool use -> overview.
 
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass, field
 from typing import Any, Mapping, Optional
+
+from controller.execute import execute
+from controller.llm import call_model
+from controller.log import log_event
+from controller.state import summary_for
+
+CUT_OFF_TEXT = "Your reply was cut off. Be shorter."
+RESULT_MAX_CHARS = 8000        # a tool result is cut here so one huge result can't blow the token budget
 
 
 @dataclass
@@ -34,7 +43,39 @@ class TurnResult:
     messages: list = field(default_factory=list)  # kept so response_turn can continue the conversation
 
 
-# ------------------------------------------------------------------- TODO (R2+R4)
+def _get(block: Any, name: str) -> Any:
+    """Read a field from an SDK block object or a plain dict (tests use both)."""
+    if isinstance(block, Mapping):
+        return block.get(name)
+    return getattr(block, name, None)
+
+
+def _split_reply(content: list) -> tuple[list[str], list[str], list[dict]]:
+    """-> (text before the first tool request, all text, tool requests)."""
+    before_tools: list[str] = []
+    all_text: list[str] = []
+    requests: list[dict] = []
+    for block in content:
+        kind = _get(block, "type")
+        if kind == "text":
+            text = _get(block, "text") or ""
+            all_text.append(text)
+            if not requests:
+                before_tools.append(text)
+        elif kind == "tool_use":
+            requests.append({"id": _get(block, "id"), "tool": _get(block, "name"),
+                             "args": _get(block, "input") or {}})
+    return before_tools, all_text, requests
+
+
+def _tool_result_block(request_id: str, summary: Any, is_error: bool) -> dict:
+    content = summary if isinstance(summary, str) else json.dumps(summary, default=str)
+    if len(content) > RESULT_MAX_CHARS:
+        content = content[: RESULT_MAX_CHARS - 20] + " ...[cut]"
+    return {"type": "tool_result", "tool_use_id": request_id,
+            "content": content, "is_error": bool(is_error)}
+
+
 def run_agent_turn(cfg: Mapping[str, Any], spec: AgentSpec, task_text: str,
                    state: dict, llm: Any = None) -> TurnResult:
     """One agent turn.  (Pseudocode §7.2)
@@ -52,8 +93,56 @@ def run_agent_turn(cfg: Mapping[str, Any], spec: AgentSpec, task_text: str,
         if stop_reason == "max_tokens": append user "Your reply was cut off. Be shorter."; continue
         results = run_requests(cfg, spec, requests, state, turn)
         append ONE user message holding all tool_result blocks
+
+    Two details beyond the pseudocode:
+      * The attack agent's one-shot state["warnings"] are cleared right after
+        they are put into the first message, so each warning is shown once.
+      * If a reply was cut off (max_tokens) WHILE it contained tool requests,
+        those requests may be incomplete, so none of them is run.  Each one
+        still gets a tool_result (an error) so the next API call stays valid,
+        and the "cut off" text rides in the same user message.
     """
-    raise NotImplementedError("TODO(R2+R4): run_agent_turn — Pseudocode §7.2")
+    caller = llm.call_model if llm is not None else call_model
+    max_llm_calls = cfg["limits"]["max_llm_calls_per_turn"]
+
+    first_message = f"{task_text}\n\nSTATE:\n{summary_for(spec.name, state)}"
+    if spec.name == "attack":
+        state["warnings"].clear()
+
+    messages: list[dict] = [{"role": "user", "content": first_message}]
+    turn = TurnResult(messages=messages)
+    llm_calls = 0
+
+    while True:
+        llm_calls += 1
+        if llm_calls > max_llm_calls:
+            log_event("error", spec.name, where="agent_loop",
+                      message=f"turn did not finish after {max_llm_calls} model calls")
+            return turn
+
+        response = caller(cfg, spec.name, spec.system_prompt, spec.tools, messages, state)
+        content = list(_get(response, "content") or [])
+        messages.append({"role": "assistant", "content": content})
+
+        before_tools, all_text, requests = _split_reply(content)
+
+        if turn.reason is None and requests:
+            turn.reason = " ".join(before_tools).strip() or None
+
+        if not requests:
+            turn.final_text = "\n".join(all_text).strip()
+            log_event("decision", spec.name, final_text=turn.final_text, reason=turn.reason)
+            return turn
+
+        if _get(response, "stop_reason") == "max_tokens":
+            skipped = [_tool_result_block(r["id"], {"error": "reply was cut off; this call was not run"}, True)
+                       for r in requests]
+            messages.append({"role": "user",
+                             "content": skipped + [{"type": "text", "text": CUT_OFF_TEXT}]})
+            continue
+
+        results = run_requests(cfg, spec, requests, state, turn)
+        messages.append({"role": "user", "content": results})
 
 
 def run_requests(cfg: Mapping[str, Any], spec: AgentSpec, requests: list,
@@ -69,4 +158,20 @@ def run_requests(cfg: Mapping[str, Any], spec: AgentSpec, requests: list,
         append {"type": "tool_result", "tool_use_id": request id,
                 "content": json of result.summary, "is_error": result.is_error}
     """
-    raise NotImplementedError("TODO(R2+R4): run_requests — Pseudocode §7.2")
+    max_calls = cfg["limits"]["max_tool_calls_per_turn"]
+    results: list[dict] = []
+    for index, request in enumerate(requests):
+        if spec.one_tool_per_reply and index > 0:
+            block = _tool_result_block(request["id"],
+                                       {"error": "one tool per turn — this call was not run"}, True)
+        elif turn.count >= max_calls:
+            block = _tool_result_block(request["id"],
+                                       {"error": "tool budget for this turn used up — give your final answer now"},
+                                       True)
+        else:
+            turn.count += 1
+            result = execute(cfg, spec.name, request, state)
+            turn.calls.append((request, result))
+            block = _tool_result_block(request["id"], result.summary, result.is_error)
+        results.append(block)
+    return results

@@ -24,6 +24,7 @@ from __future__ import annotations
 import signal
 import subprocess
 import sys
+import time
 import traceback
 from typing import Any, Callable, Mapping
 
@@ -129,6 +130,10 @@ def main(args: Any) -> int:
         from controller.report import save_sample_run, write_report
         _safe("compute_metrics", compute_metrics, state)
         _safe("write_report", write_report, state)
+        if cfg["flags"].get("llm_report"):
+            # after the markdown report, so a failure here can never cost us that one
+            from agents.report.agent import write_llm_report
+            _safe("write_llm_report", write_llm_report, cfg, state, runtime.get("llm"))
         save_state(state)
         log_event("run_end", stop_reason=state["stop"], metrics=state.get("metrics", {}))
         if cfg["flags"]["save_sample"]:
@@ -191,7 +196,13 @@ def stop_runtime(cfg: Mapping[str, Any], state: dict, runtime: dict) -> None:
     log_event("cleanup", active_blocks_left=list(state["active_blocks"].keys()))
 
 
-# ------------------------------------------------------------------- TODO (R4)
+def _flush_wait(cfg: Mapping[str, Any]) -> None:
+    """Give Snort a moment to write the alerts the last step caused.
+    Skipped in a dry run: the fake Snort writes its alerts instantly."""
+    if not cfg["flags"]["dry_run"]:
+        time.sleep(cfg["timeouts"]["snort_flush_s"])
+
+
 def run_cycles(cfg: Mapping[str, Any], state: dict, runtime: dict) -> None:
     """One cycle per attack step: ATTACK -> MONITOR -> RESPOND.  (Pseudocode §13.3)
 
@@ -209,5 +220,67 @@ def run_cycles(cfg: Mapping[str, Any], state: dict, runtime: dict) -> None:
         save_state(state)
     # catch alerts from the last step before shutting down
     sleep snort_flush_s; one more monitoring_tick (+ response_turn)
+
+    block_truth fields (read back by controller/metrics.py):
+        step         the attack step number
+        inferred     the outcome the attack tool reported ("ok" | "blocked" | "error")
+        block_active True if the attacker really had a drop flow when the step ran
+                     (the Response Agent only acts AFTER the monitoring tick, so
+                     the state's active_blocks right after attack_turn is the
+                     state the step ran under)
     """
-    raise NotImplementedError("run_cycles (controller/run.py, R4, Pseudocode §13.3)")
+    # imported here so `import controller.run` works before the agents exist
+    from agents.attack.agent import attack_turn
+    from agents.monitoring.tick import monitoring_tick
+    from agents.response.agent import response_turn
+
+    llm = runtime.get("llm")                      # a FakeLLM in --dry-run, else None
+    max_steps = state["limits"]["max_steps"]
+    attacker = state["scope"]["attacker"]
+    snort_restarts = 0
+    cycles = 0
+
+    def monitor_and_respond() -> None:
+        new = monitoring_tick(cfg, runtime["reader"], state, llm)
+        if new and state["flags"]["response_enabled"]:
+            response_turn(cfg, new, state, llm)
+
+    while state["stop"] is None:
+        cycles += 1
+        if state["counters"]["steps"] >= max_steps:
+            state["stop"] = "step budget used up"
+            break
+        if cycles > 2 * max_steps:                # e.g. every call refused: no step ever happens
+            state["stop"] = "too many cycles without a step"
+            break
+
+        result = attack_turn(cfg, state, llm)
+        if result.get("done"):
+            state["stop"] = "attack agent finished: " + str(result.get("why") or "no reason given")
+            break
+
+        step = result.get("step")
+        if step:
+            log_event("block_truth", step=step.get("step"), inferred=step.get("outcome"),
+                      block_active=attacker in state["active_blocks"])
+
+        _flush_wait(cfg)
+        monitor_and_respond()
+
+        # A real Snort can die; a dry run has no process to check.
+        if not cfg["flags"]["dry_run"] and runtime.get("snort") is not None:
+            from ids.snort_runner import snort_alive, start_snort
+            if not snort_alive(runtime["snort"]):
+                if snort_restarts >= 1:
+                    state["stop"] = "IDS down"
+                    break
+                log_event("error", where="run_cycles", message="snort died; restarting it once")
+                runtime["snort"] = start_snort(cfg, state["run_dir"])
+                snort_restarts += 1
+
+        save_state(state)
+
+    # Catch the alerts the very last step caused before everything shuts down.
+    _flush_wait(cfg)
+    monitor_and_respond()
+    save_state(state)
