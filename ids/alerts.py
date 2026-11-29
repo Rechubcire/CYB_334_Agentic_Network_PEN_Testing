@@ -28,7 +28,9 @@ from controller.scope import in_scope
 class AlertReader:
     path: Path
     offset: int = 0          # bytes already consumed
-    leftover: str = ""       # half line kept for the next read
+    # Unfinished last line, kept as BYTES. Decoding it early would turn a multi-byte
+    # UTF-8 character cut between two reads into replacement characters.
+    leftover: bytes = b""
     malformed: int = 0       # running count of lines that failed to parse
 
     @classmethod
@@ -84,30 +86,36 @@ def read_new(reader: AlertReader, state: Mapping[str, Any]) -> list[dict]:
     file missing           -> []
     size < reader.offset   -> file restarted: offset = 0
     read from offset to end; offset += bytes read
-    text = leftover + chunk; split on newlines; keep a trailing partial line in leftover
-    each complete line: json.loads -> normalize to the record above;
+    data = leftover + chunk (bytes); split on b"\n"; keep a trailing partial line as bytes
+    each complete line: decode UTF-8, json.loads -> normalize to the record above;
         bad JSON -> reader.malformed += 1, continue
         keep only if in_scope(src) and in_scope(dst)
-    Binary mode so offset counts bytes, not characters.
+    Binary mode so offset counts bytes, not characters.  Decoding happens per complete
+    line only, so a character split across two reads is joined back together first.
     """
     path = Path(reader.path)
     if not path.exists():
         return []
     if path.stat().st_size < reader.offset:          # Snort restarted: new, shorter file
         reader.offset = 0
-        reader.leftover = ""
+        reader.leftover = b""
     with open(path, "rb") as fh:
         fh.seek(reader.offset)
         chunk = fh.read()
     reader.offset += len(chunk)
 
-    text = reader.leftover + chunk.decode("utf-8", "replace")
-    lines = text.split("\n")
-    reader.leftover = lines.pop()                    # "" when text ended in a newline
+    data = reader.leftover + chunk                   # still bytes: no decoding yet
+    pieces = data.split(b"\n")
+    # The last piece has no newline after it yet: keep it as bytes for the next read.
+    # It is b"" when the data ended in a newline.
+    reader.leftover = pieces.pop()
+    lines = pieces
 
     year = _run_year(state)
     alerts: list[dict] = []
-    for line in lines:
+    for raw_line in lines:
+        # Each line is complete, so every multi-byte character in it is whole now.
+        line = raw_line.decode("utf-8", "replace")
         if not line.strip():
             continue
         try:

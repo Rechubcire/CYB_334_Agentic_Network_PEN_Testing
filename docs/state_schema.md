@@ -13,7 +13,8 @@ limits            copy of config limits
 attack.steps[]    {step, tool, args, reason, started_at, ended_at,
                    result_summary, outcome: ok|blocked|error}
 attack.known_hosts[] {ip, open_ports: [{port, service, version|null}]}
-findings[]        {id F-001, src, dst, snort_sids[], msg, first_seen, last_seen,
+attack.no_tool_turns  int, attack turns in a row with no tool call (3 ends the run)
+findings[]        {id F-001, src, dst, snort_sids[], snort_gids[], msg, first_seen, last_seen,
                    alert_count, label, linked_attack_step|null}
 responses[]       {id R-001, finding_id, severity, rubric_severity, action,
                    reason, approved_by: auto|human:<name>|null, applied_at|null}

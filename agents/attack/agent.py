@@ -30,19 +30,20 @@ TASK_TEXT = (
 
 def attack_spec() -> AgentSpec:
     return AgentSpec(name="attack", system_prompt=load_prompt(PROMPT_FILE),
-                     tools=ATTACK_TOOLS, one_tool_per_reply=True)
+                     tools=ATTACK_TOOLS, one_tool_per_reply=True, max_tool_calls=1)
 
 
 NO_REASON = "(no reason given)"
+NO_TOOL_WARNING = "Your last reply had no tool call. Call exactly one tool, or reply DONE with a summary."
 REPEAT_WARNING = "You repeated the same step three times; pick something different or finish."
 
 
 def _reasons_by_call(messages: list) -> dict[str, str]:
     """tool_use id -> the text the model wrote right before that call.
 
-    The prompt asks for one tool per turn, but the loop lets the model keep
-    going after a result (up to max_tool_calls_per_turn).  Reading the reason
-    per call means every step gets its OWN reason, not just the first one."""
+    The attack agent may run only ONE step per turn (AgentSpec.max_tool_calls = 1;
+    later requests are refused), but get_state_summary can come first.  Reading
+    the reason per call ties each step to its OWN reason, not the turn's first text."""
     from controller.agent_loop import _get
 
     reasons: dict[str, str] = {}
@@ -93,11 +94,25 @@ def attack_turn(cfg: Mapping[str, Any], state: dict, llm: Any = None) -> dict:
 
     turn = run_agent_turn(cfg, attack_spec(), TASK_TEXT, state, llm)
 
+    # state["attack"]["no_tool_turns"]: consecutive turns with no tool call.
+    # (docs/state_schema.md).  .get(..., 0) below keeps older saved states loadable.
+    attack_state = state["attack"]
+
     if not turn.calls:
         why = (turn.final_text or "").strip()
         if why.upper().startswith("DONE"):
+            # Only an explicit DONE ends the run.
             why = why[4:].lstrip(" :.-—") or "finished"
-        return {"done": True, "why": why or "no tool call and no summary"}
+            return {"done": True, "why": why}
+        # Plain text ("I will now scan h2") is not a finish: warn once and let
+        # the next cycle try again, but give up after 3 such turns in a row.
+        attack_state["no_tool_turns"] = attack_state.get("no_tool_turns", 0) + 1
+        if attack_state["no_tool_turns"] >= 3:
+            return {"done": True, "why": "stopped: no tool calls"}
+        state["warnings"].append(NO_TOOL_WARNING)
+        return {"done": False, "why": None, "step": None}
+
+    attack_state["no_tool_turns"] = 0      # a tool ran: the streak is broken
 
     # Every call that got past the checks created a step (data["step"] = its number).
     by_number = {s["step"]: s for s in state["attack"]["steps"]}

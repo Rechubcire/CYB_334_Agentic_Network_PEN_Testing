@@ -46,7 +46,8 @@ def new_state(cfg: Mapping[str, Any]) -> dict[str, Any]:
             "targets": list(cfg["lab"]["targets"]),
         },
         "limits": dict(cfg["limits"]),
-        "attack": {"steps": [], "known_hosts": []},
+        "attack": {"steps": [], "known_hosts": [],
+                   "no_tool_turns": 0},   # tool-less attack turns in a row (3 ends the run)
         "findings": [],
         "responses": [],
         "approvals": [],
@@ -114,8 +115,8 @@ def _compact(summary: Mapping[str, Any]) -> str:
 
 def _findings_view(findings: list, with_label: bool) -> list[dict]:
     """The finding fields an agent needs (no timestamps beyond first_seen)."""
-    keep = ["id", "src", "dst", "snort_sids", "msg", "alert_count", "first_seen",
-            "linked_attack_step"]
+    keep = ["id", "src", "dst", "snort_sids", "snort_gids", "msg", "alert_count",
+            "first_seen", "linked_attack_step"]
     if with_label:
         keep.append("label")
     return [{k: f.get(k) for k in keep if k in f} for f in findings]

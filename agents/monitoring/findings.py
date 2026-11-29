@@ -6,7 +6,7 @@ Mostly plain code. Linking a finding to its step is what gives us the two key
 numbers: detection rate and time to detect.
 
 Finding (appended to state["findings"]):
-    {"id": "F-001", "src", "dst", "snort_sids": [sid], "msg",
+    {"id": "F-001", "src", "dst", "snort_sids": [sid], "snort_gids": [gid], "msg",
      "first_seen", "last_seen", "alert_count", "label": None,
      "linked_attack_step": int | None}
 """
@@ -20,7 +20,7 @@ from controller.clock import now_iso, parse_iso
 from controller.log import log_event
 from controller.state import next_id
 
-# (src, dst, sid) -> finding still collecting alerts.  Module-level so it
+# (src, dst, gid, sid) -> finding still collecting alerts.  Module-level so it
 # survives between ticks; call reset_groups() at the start of each run/test.
 OPEN_GROUPS: dict[tuple, dict] = {}
 
@@ -37,8 +37,9 @@ def build_findings(cfg: Mapping[str, Any], alerts: list[dict], state: dict) -> l
     """Group alerts into findings; return ONLY brand-new findings.  (§11)
 
     for each alert, oldest first:
-        key = (src, dst, sid); g = OPEN_GROUPS.get(key)
-        g exists and alert.time - g.last_seen <= findings.group_window_s:
+        key = (src, dst, gid, sid); g = OPEN_GROUPS.get(key)
+        g exists, alert.time - g.last_seen <= findings.group_window_s AND the alert
+        links to the same attack step as g:
             g.alert_count += 1; g.last_seen = alert.time
         else:
             g = new finding with next_id("F", state["findings"]), linked_attack_step =
@@ -47,15 +48,23 @@ def build_findings(cfg: Mapping[str, Any], alerts: list[dict], state: dict) -> l
 
     A group that keeps getting alerts stays ONE finding even across ticks, so a
     long scan is one finding with a big alert_count, not hundreds of findings.
+    Two back-to-back scans of the same host stay SEPARATE findings: an alert only
+    extends a group that is linked to the same attack step.
     """
     window = cfg["findings"]["group_window_s"]
     if not state["findings"]:
         reset_groups()      # a fresh run (or test) must never extend an old run's groups
     new: list[dict] = []
     for alert in sorted(alerts, key=lambda a: a["time"]):
-        key = (alert["src"], alert["dst"], alert["sid"])
+        # sids are only unique within a gid (116:1 is not 122:1), so gid is part of the key
+        key = (alert["src"], alert["dst"], alert["gid"], alert["sid"])
         group = OPEN_GROUPS.get(key)
-        if group is not None and _ts(alert["time"]) - _ts(group["last_seen"]) <= window:
+        # Which step could have caused this alert?  Reuse link_to_step with a stand-in
+        # finding made from the alert, so grouping and linking use one definition.
+        alert_step = link_to_step(
+            cfg, {"dst": alert["dst"], "first_seen": alert["time"]}, state)
+        if (group is not None and _ts(alert["time"]) - _ts(group["last_seen"]) <= window
+                and alert_step == group["linked_attack_step"]):
             group["alert_count"] += 1
             # Snort can write lines slightly out of order; last_seen only moves forward
             if _ts(alert["time"]) > _ts(group["last_seen"]):
@@ -66,6 +75,7 @@ def build_findings(cfg: Mapping[str, Any], alerts: list[dict], state: dict) -> l
             "src": alert["src"],
             "dst": alert["dst"],
             "snort_sids": [alert["sid"]],
+            "snort_gids": [alert["gid"]],     # lets the rubric recognise gid 122 (port_scan)
             "msg": alert["msg"],
             "first_seen": alert["time"],
             "last_seen": alert["time"],
@@ -73,7 +83,7 @@ def build_findings(cfg: Mapping[str, Any], alerts: list[dict], state: dict) -> l
             "label": None,
             "linked_attack_step": None,
         }
-        group["linked_attack_step"] = link_to_step(cfg, group, state)
+        group["linked_attack_step"] = alert_step
         OPEN_GROUPS[key] = group
         state["findings"].append(group)
         new.append(group)

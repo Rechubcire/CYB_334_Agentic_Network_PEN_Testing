@@ -23,17 +23,18 @@ from controller.log import log_event
 from controller.state import next_id
 
 # Finding fields shown to the model (same idea as state._findings_view).
-FINDING_FIELDS = ("id", "src", "dst", "snort_sids", "msg", "alert_count", "first_seen",
-                  "linked_attack_step")
+FINDING_FIELDS = ("id", "src", "dst", "snort_sids", "snort_gids", "msg", "alert_count",
+                  "first_seen", "linked_attack_step")
 
 _FENCE = re.compile(r"^```[a-zA-Z]*\s*|\s*```$")
 
 PROMPT_FILE = Path(__file__).with_name("prompt.txt")
 
+# Must agree with prompt.txt: the model is told to reply with ONLY the JSON list.
 TASK_TEXT = (
     "New findings are below. Rate each with the rubric and act. Use block_host "
-    "only for lab sources, never a target. End with a JSON list, one entry per "
-    "finding: [{finding_id, severity, action, reason}]"
+    "only for lab sources, never a target. When your tool calls are done, reply "
+    "with ONLY the JSON list, one entry per finding: [{finding_id, severity, action, reason}]"
 )
 
 RETRY_TEXT = "That was not valid JSON. Reply with only the JSON list."
@@ -102,8 +103,35 @@ def _retry_for_json(cfg: Mapping[str, Any], turn, state: dict, llm: Any) -> str 
     return text
 
 
+def _last_json_list(text: str) -> list | None:
+    """The LAST JSON array in text whose items are all objects (an empty array counts).
+
+    The model may write a sentence before its list, or a sentence after it.  We scan
+    the '[' positions from the end, because the list is normally the last thing written.
+    raw_decode reads one complete JSON value starting at a given index and ignores
+    whatever comes after it, so trailing chatter such as "Let me know!" is harmless.
+    The all-objects rule keeps a bracket inside a reason, such as "sids [1, 2]", from
+    being taken for the list: [1, 2] parses as a JSON list, but its items are not objects.
+    """
+    decoder = json.JSONDecoder()
+    for start in range(len(text) - 1, -1, -1):
+        if text[start] != "[":
+            continue
+        try:
+            value, _end = decoder.raw_decode(text, start)
+        except ValueError:
+            continue
+        if isinstance(value, list) and all(isinstance(item, dict) for item in value):
+            return value
+    return None
+
+
 def parse_decisions(text: str | None, new_findings: list[dict]) -> list[dict] | None:
-    """Strip ``` fences, json.loads -> None on failure.
+    """Parse the model's reply into decision dicts; None when there is no JSON list at all.
+
+    1. Strip ``` fences and json.loads the whole reply (the case the prompt asks for).
+    2. If that is not a list, use the last JSON array in the reply (_last_json_list), so
+       prose before the list or chatter after it does not cost a retry.
     Keep entries whose finding_id is one of new_findings, severity in rubric.SEVERITIES,
     action in rubric.ACTIONS."""
     if not isinstance(text, str):
@@ -111,8 +139,10 @@ def parse_decisions(text: str | None, new_findings: list[dict]) -> list[dict] | 
     try:
         parsed = json.loads(_FENCE.sub("", text.strip()))
     except ValueError:
-        return None
+        parsed = None
     if not isinstance(parsed, list):
+        parsed = _last_json_list(text)
+    if parsed is None:
         return None
     known_ids = {f["id"] for f in new_findings}
     kept = []

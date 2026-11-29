@@ -4,7 +4,7 @@
 
 Three LLM agents run the attack → detect → respond loop inside a Mininet lab. The **Attack Agent** picks each recon step from the last result. The **Monitoring Agent** turns Snort 3 alerts into findings. The **Response Agent** rates the findings and blocks the attacker with an OpenFlow drop rule on `s1`. A plain-Python **controller** sits between the agents and the lab. It is the only code that runs a tool. It enforces scope, holds the human approval gate, and logs every decision.
 
-Design docs: `docs/design/framework.md` (why), `docs/design/pseudocode.md` (how; § numbers in every TODO point there). Claude Code instructions: `CLAUDE.md`. Porting notes from CYB-332: `docs/porting_from_cyb332.md`.
+Design docs: `docs/design/framework.md` (why), `docs/design/pseudocode.md` (how; § numbers in every TODO point there). Porting notes from CYB-332: `docs/porting_from_cyb332.md`.
 
 ---
 
@@ -16,25 +16,27 @@ Design docs: `docs/design/framework.md` (why), `docs/design/pseudocode.md` (how;
 |---|---|---|---|
 | Settings + scan-type flag table | `config/settings.py` | R4 | ✅ done |
 | `load_config` + validation | `config/loader.py` | R4 | ✅ done |
-| State: `new_state`, `save_state`, `next_id` | `controller/state.py` | R4 | ✅ done · `summary_for` TODO |
+| State: `new_state`, `save_state`, `next_id` | `controller/state.py` | R4 | ✅ done |
 | Decision log (JSONL, key redaction) | `controller/log.py` | R4 | ✅ done |
-| CLI + `main()` lifecycle + cleanup | `controller/__main__.py`, `run.py` | R4 | ✅ done · `run_cycles` TODO |
+| CLI + `main()` lifecycle + cleanup | `controller/__main__.py`, `run.py` | R4 | ✅ done |
 | Preflight checks | `controller/preflight.py` | R4 | ✅ done |
-| Tool registry wiring | `controller/execute.py` | R4 | ✅ done · `execute()` TODO |
-| LLM client + `ping` | `controller/llm.py` | R4 | ✅ done · `call_model` TODO |
-| Topology declaration, service table | `lab/topology.py`, `services.py` | R1 | ✅ declared · start/stop TODO |
+| Tool registry wiring | `controller/execute.py` | R4 | ✅ done |
+| LLM client + `ping` | `controller/llm.py` | R4 | ✅ done |
+| Topology declaration, service table | `lab/topology.py`, `services.py` | R1 | ✅ declared · start/stop written, not yet tested on the VM |
 | `reset_lab.sh` | `lab/` | R1+R4 | ✅ done |
-| Snort command line, override + rules drafts | `ids/` | R1 | ⚠️ draft, verify with `-T` |
-| Tool schemas (generated from flag table) | `agents/*/tools_schema.py` | R2/R3 | ✅ structure · descriptions TODO |
-| **Scope guard** | `controller/scope.py` | R4 | ⬜ TODO (build first; 27 tests waiting) |
-| Approval gate | `controller/approval.py` | R3+R4 | ⬜ TODO |
-| Tool-calling loop | `controller/agent_loop.py` | R2+R4 | ⬜ TODO |
-| nmap / Scapy wrappers, XML parser | `agents/attack/` | R2 | ⬜ TODO |
-| Alert reader, findings, tick | `ids/alerts.py`, `agents/monitoring/` | R1 | ⬜ TODO |
-| Rubric, flows, response turn | `agents/response/` | R3 | ⬜ TODO |
-| Prompts | `agents/*/prompt.txt` | R2/R3 | ⬜ TODO (outlines inside) |
-| Metrics, report, sample run | `controller/metrics.py`, `report.py` | R4 | ⬜ TODO |
-| Dry-run fakes | `tests/fakes.py` | all | ⬜ TODO |
+| Snort command line, override + rules drafts | `ids/` | R1 | ⚠️ draft, verify with `-T` · `snort_runner.py` and scan rules written, not yet tested on the VM |
+| Tool schemas (generated from flag table) | `agents/*/tools_schema.py` | R2/R3 | ✅ done |
+| **Scope guard** | `controller/scope.py` | R4 | ✅ done |
+| Approval gate | `controller/approval.py` | R3+R4 | ✅ done |
+| Tool-calling loop | `controller/agent_loop.py` | R2+R4 | ✅ done |
+| nmap / Scapy wrappers, XML parser | `agents/attack/` | R2 | ✅ done |
+| Alert reader, findings, tick | `ids/alerts.py`, `agents/monitoring/` | R1 | ✅ done |
+| Rubric, flows, response turn | `agents/response/` | R3 | ✅ done |
+| Prompts | `agents/*/prompt.txt` | R2/R3 | ✅ done |
+| Metrics, report, sample run | `controller/metrics.py`, `report.py` | R4 | ✅ done |
+| Report writer agent (`--llm-report`) | `agents/report/` | R4 | ✅ done |
+| Dry-run fakes (`--dry-run`) | `tests/fakes.py` | all | ✅ done |
+| Snort pinned version (`snort.pinned_version`) | `config/settings.py` | R1 | ⬜ TODO (needs `snort -V` on the VM) |
 
 **Build order** (Pseudocode §1): scope guard → `execute()` → alert reader + findings (on `tests/samples/`) → lab + Snort runner → nmap/Scapy wrappers → flows → `call_model` + `run_agent_turn` → approval → the three agent turns → `run_cycles` → metrics + report. The first four need no VM and no API key.
 
@@ -104,7 +106,7 @@ _TODO: metrics from the final run; link to `logs/sample_run/`._
 
 ## Scope and safety
 - The scope guard (`controller/scope.py`) refuses any address outside `10.0.0.0/24`. It also refuses the attacker as a target, any target as a block source, and anything wider than the lab subnet. It is enforced in code, never in a prompt.
-- Hosts have no NAT and no default route. The only traffic that leaves the VM is the controller's HTTPS call to the Claude API.
+- Hosts have no NAT and no default route. The only traffic that leaves the VM is the controller's HTTPS call to the LLM API.
 - Only recon and detection are automated. The intrusive `os_detect` scan and every `request_human_approval` call stop for typed operator approval, and the answer is logged. There is no exploitation tool.
 
 ## Team

@@ -1,6 +1,6 @@
 # Porting from CYB-332 (multi-agent pen-test pipeline)
 
-This maps what carries over from the CYB-332 project (LangChain + Claude Haiku, Metasploitable 2 in
+This maps what carries over from the CYB-332 project (LangChain + an LLM API, Haiku, Metasploitable 2 in
 Docker) into this repo. Short version: **the safety habits and parsing patterns carry over. The control
 flow does not.**
 
@@ -28,7 +28,7 @@ explain.
 | `whois_tool` | dropped | Hosts have no route out and DNS is disabled (`nmap -n`), so whois has nothing to query. |
 | `report_writer.generate_report()` (LLM writes the report) | `controller/metrics.py` + `report.py` | The report is now **computed** from state (detection rate, TTD, TTR, per-technique table), so the numbers are reproducible. An LLM-written executive summary could be an optional extra. |
 | `logging` → `LLM_log.txt` | `controller/log.py` → `logs/<run_id>.jsonl` | One JSON object per event, with `llm_call` token counts. The API key is redacted automatically. |
-| `load_dotenv(".enviro_key")` in every module | `config/loader.py` (once) | `.env` only, read once, passed as `cfg`. Model names come from `.env` (`DEV_MODEL` / `DEMO_MODEL`); the old hard-coded `claude-haiku-4-5-20251001` goes away. |
+| `load_dotenv(".enviro_key")` in every module | `config/loader.py` (once) | `.env` only, read once, passed as `cfg`. Model names come from `.env` (`DEV_MODEL` / `DEMO_MODEL`); the old hard-coded model string goes away. |
 | `main.py` interactive menu | `python -m controller [flags]` | Non-interactive (one command for the demo). The only prompt left is the human approval gate. |
 
 ## Lessons from CYB-332 to keep

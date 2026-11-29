@@ -356,6 +356,3 @@ def call_model(cfg: Mapping[str, Any], agent: str, system_prompt: str,
     log_event("error", agent, where="llm",
               message=f"LLM unavailable after {MAX_ATTEMPTS} attempts: {last_error}")
     raise LLMUnavailable(f"LLM unavailable after {MAX_ATTEMPTS} attempts")
-
-
-# Eric was here

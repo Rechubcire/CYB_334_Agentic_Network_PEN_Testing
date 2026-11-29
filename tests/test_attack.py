@@ -333,13 +333,14 @@ def test_turn_without_text_gets_the_no_reason_marker(cfg, state, monkeypatch):
     assert state["attack"]["steps"][0]["reason"] == "(no reason given)"
 
 
-def test_each_step_in_one_turn_gets_its_own_reason(cfg, state, monkeypatch):
+def test_a_second_step_in_one_turn_is_refused(cfg, state, monkeypatch):
+    """One attack turn = one step (was: each step in a turn got its own reason)."""
     fake_nmap(monkeypatch, sample="nmap_h2_open.xml")
     fake = FakeLLM([reply("First reason.", [scan_call("t1")]),
                     reply("Second reason.", [scan_call("t2", ports=(8080,))]),
                     reply("done for now")])
     result = attack_agent.attack_turn(cfg, state, fake)
-    assert [s["reason"] for s in state["attack"]["steps"]] == ["First reason.", "Second reason."]
+    assert [s["reason"] for s in state["attack"]["steps"]] == ["First reason."]
     assert result["step"]["step"] == 1
 
 

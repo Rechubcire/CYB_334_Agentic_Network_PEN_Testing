@@ -98,10 +98,13 @@ python3 -m venv --system-site-packages .venv   # lets the venv import apt's mini
 cp .env.example .env                           # then fill in ANTHROPIC_API_KEY (and/or GROQ_API_KEY)
 ```
 
-Check the Snort config before the first run:
+Check the Snort config before the first run (from the repo root). This is the same command
+`ids/snort_runner.py: config_test()` runs: the stock config, plus our rules (`-R`), plus our
+overrides on top (`--lua`), then `-T` to test and exit. Testing `ids/snort.lua` on its own fails,
+because it only overrides the stock config.
 
 ```bash
-sudo snort -c ids/snort.lua -T                # TODO: confirm path once ids/ is committed
+sudo snort -c /usr/local/etc/snort/snort.lua -R ids/local.rules --lua "dofile('ids/snort.lua')" -T
 ```
 
 ## Running it

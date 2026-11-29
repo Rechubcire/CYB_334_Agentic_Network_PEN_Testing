@@ -3,11 +3,19 @@
 # Conventions
 #   * Our SIDs are 1000000 and up — never clash with community rules.
 #   * Every msg starts with "LAB " so our alerts are easy to tell apart.
-#   * One or more rules per Attack Agent technique (config/settings.py SCAN_TYPES).
-#   * Validate after every edit:  snort -c <stock> -R ids/local.rules -T
+#   * One or more rules per Attack Agent technique (config/settings.py SCAN_TYPES, PROBE_TYPES).
+#   * Every rule names the lab subnet 10.0.0.0/24 as BOTH source and destination, so a
+#     rule can never alert on (or be tuned against) traffic from outside the lab.
+#   * `# technique: <name>` lines are read by tests/test_lab_ids.py: they prove every
+#     scan type has a rule.  Keep one above each rule group.
+#   * Validate after every edit (this is what ids/snort_runner.py: config_test() runs):
+#         snort -c /usr/local/etc/snort/snort.lua -R ids/local.rules \
+#               --lua "dofile('<repo>/ids/snort.lua')" -T
 #   * Keep a before/after note in docs/results.md for every tuning change.
+#   * config/settings.py SETTINGS["response"]["scan_sids"] lists the scan SIDs below;
+#     update it when you add or remove a rule (a test checks they agree).
 #
-# SID plan (reserve blocks so people don't collide)
+# SID plan (blocks are reserved so people don't collide)
 #   1000001-1000009  ICMP / ping sweep
 #   1000010-1000019  SYN scans (syn_top_ports, slow_syn)
 #   1000020-1000029  connect_scan
@@ -15,14 +23,86 @@
 #   1000040-1000049  fragmented_syn
 #   1000050-1000059  os_detect
 #   1000060-1000069  scapy probes (fin / xmas / null / ack)
+#
+# Thresholds use detection_filter (count N, seconds S, per source): the rule
+# stays quiet until a source has matched N times inside S seconds, then alerts.
+# That is how "a scan" differs from "one packet".  All numbers below are
+# STARTING POINTS to tune on the VM; record each change in docs/results.md.
+#
+# STATUS: written on a laptop without Snort.  Every rule must pass `-T` and
+# be exercised live on the VM before the demo (Pseudocode §17.2 live tests).
 
+# ---------------------------------------------------------------- ping sweep
+# technique: smoke_test
 # Midpoint smoke test (Setup Guide Step 6): fires on any ping inside the lab.
-alert icmp any any -> any any ( msg:"LAB ICMP test"; sid:1000001; rev:1; )
+# Deliberately NOT in scan_sids: a single ping is not a scan.
+alert icmp 10.0.0.0/24 any -> 10.0.0.0/24 any ( msg:"LAB ICMP test"; sid:1000001; rev:1; )
 
-# TODO(R1): ping_sweep      — ICMP echo requests from the attacker to lab hosts       (expect: caught)
-# TODO(R1): syn_top_ports   — port_scan inspector + threshold on SYNs from one source (expect: caught)
-# TODO(R1): connect_scan    — port_scan inspector (full handshakes to many ports)     (expect: caught)
-# TODO(R1): service_version — nmap probe payloads to open ports                       (expect: sometimes)
-# TODO(R1): slow_syn        — same SYNs spread over minutes; longer threshold window  (expect: missed at first — tuning story)
-# TODO(R1): fragmented_syn  — tiny IP fragments to lab hosts                          (expect: depends on defrag settings)
-# TODO(R1): scapy fin/xmas/null — TCP flag combinations no normal stack sends         (expect: caught with flags: rules)
+# technique: ping_sweep   (expect: caught)
+# nmap -sn --disable-arp-ping sends an ICMP echo request to every address in the
+# /24.  Three echo requests from one source inside 5 s is a sweep, not a ping.
+# Not in scan_sids: the Framework rates a lone sweep "low"; the rubric raises it
+# to "high" by itself once the source has hit 2+ hosts.
+alert icmp 10.0.0.0/24 any -> 10.0.0.0/24 any ( msg:"LAB ping sweep (ICMP echo burst)"; itype:8; detection_filter:track by_src, count 3, seconds 5; sid:1000002; rev:1; )
+
+# ------------------------------------------------------------------ SYN scans
+# technique: syn_top_ports   (expect: caught; Snort's port_scan inspector, gid 122, also fires)
+# nmap -sS --top-ports 100: ~100 bare SYNs from one source in about a second.
+# flags:S,12 = SYN set, the two ECN bits ignored.  20 SYNs in 5 s from one source.
+alert tcp 10.0.0.0/24 any -> 10.0.0.0/24 any ( msg:"LAB SYN scan (many SYNs, short window)"; flags:S,12; detection_filter:track by_src, count 20, seconds 5; sid:1000010; rev:1; )
+
+# technique: slow_syn   (expect: MISSED at first - our tuning story)
+# nmap -sS -T1 sends one probe every ~15 s.  A long window (5 minutes) with a low
+# count can still add them up.  5 SYNs in 300 s from one source; nmap -T1 on two
+# ports sends 2 SYNs per scan, so one slow scan stays under it until you tune it
+# (lower count, or longer window) - record the before/after in docs/results.md.
+# Note: it also fires on a fast scan, which is fine (two rules, one scan).
+alert tcp 10.0.0.0/24 any -> 10.0.0.0/24 any ( msg:"LAB slow SYN scan (few SYNs, long window)"; flags:S,12; detection_filter:track by_src, count 5, seconds 300; sid:1000011; rev:1; )
+
+# --------------------------------------------------------------- connect scan
+# technique: connect_scan   (expect: caught; port_scan inspector, gid 122, also fires)
+# nmap -sT finishes the handshake and then closes with a RST.  An RST sent TO a
+# server on an ESTABLISHED flow, 5 times in 10 s from one source, is a connect scan.
+alert tcp 10.0.0.0/24 any -> 10.0.0.0/24 any ( msg:"LAB connect scan (RST after handshake)"; flow:to_server,established; flags:R,12; detection_filter:track by_src, count 5, seconds 10; sid:1000020; rev:1; )
+
+# ------------------------------------------------------------ service version
+# technique: service_version   (expect: sometimes - depends on which probes nmap sends)
+# nmap -sV sends probe strings to open ports.  These are three of its default
+# probes (nmap-service-probes): GetRequest, HTTPOptions, RTSPRequest.
+# |0d 0a| = CR LF.  Payload rules need an established flow to the server.
+alert tcp 10.0.0.0/24 any -> 10.0.0.0/24 any ( msg:"LAB nmap -sV probe GetRequest"; flow:to_server,established; content:"GET / HTTP/1.0|0d 0a 0d 0a|"; fast_pattern; sid:1000030; rev:1; )
+alert tcp 10.0.0.0/24 any -> 10.0.0.0/24 any ( msg:"LAB nmap -sV probe HTTPOptions"; flow:to_server,established; content:"OPTIONS / HTTP/1.0|0d 0a 0d 0a|"; fast_pattern; sid:1000031; rev:1; )
+alert tcp 10.0.0.0/24 any -> 10.0.0.0/24 any ( msg:"LAB nmap -sV probe RTSPRequest"; flow:to_server,established; content:"OPTIONS / RTSP/1.0|0d 0a 0d 0a|"; fast_pattern; sid:1000032; rev:1; )
+
+# ------------------------------------------------------------ fragmented SYN
+# technique: fragmented_syn   (expect: depends on defrag settings - record what you see)
+# nmap -f splits each SYN into 8-byte IP fragments.  fragbits:M = "more fragments"
+# set (every fragment but the last).  5 of them in 5 s from one source.
+# Snort's stream_ip inspector may reassemble first and hide this; if the rule
+# never fires, that IS the finding - note it in docs/results.md.
+alert ip 10.0.0.0/24 any -> 10.0.0.0/24 any ( msg:"LAB IP fragments (fragmented scan)"; fragbits:M; detection_filter:track by_src, count 5, seconds 5; sid:1000040; rev:1; )
+
+# --------------------------------------------------------------- OS detection
+# technique: os_detect   (expect: caught - nmap -O sends packets no normal stack sends)
+# Three of nmap's OS-fingerprint probes (nmap-os-db / OS detection docs):
+#   IE probe : ICMP echo request with code 9 (a normal ping has code 0)
+#   T3 probe : TCP with SYN+FIN+PSH+URG all set
+#   U1 probe : UDP datagram with a 300-byte payload of 'C' (0x43) to a closed port
+alert icmp 10.0.0.0/24 any -> 10.0.0.0/24 any ( msg:"LAB OS detect (ICMP echo code 9)"; itype:8; icode:9; sid:1000050; rev:1; )
+alert tcp 10.0.0.0/24 any -> 10.0.0.0/24 any ( msg:"LAB OS detect (TCP SYN+FIN+PSH+URG)"; flags:SFPU,12; sid:1000051; rev:1; )
+alert udp 10.0.0.0/24 any -> 10.0.0.0/24 any ( msg:"LAB OS detect (UDP 300-byte C payload)"; dsize:300; content:"CCCCCCCCCCCCCCCC"; fast_pattern; sid:1000052; rev:1; )
+
+# ------------------------------------------------------------- scapy probes
+# technique: scapy_fin   (expect: caught - a lone FIN with no connection)
+# technique: scapy_xmas  (expect: caught - FIN+PSH+URG together)
+# technique: scapy_null  (expect: caught - no flags at all)
+# technique: scapy_ack   (expect: caught, VERIFY on the VM - see note)
+# One packet is enough: these flag combinations are not sent by a normal stack.
+# (scapy "syn" has no rule on purpose: one SYN looks like a normal connection
+#  attempt - that is why the Attack Agent treats it as its quiet technique.)
+alert tcp 10.0.0.0/24 any -> 10.0.0.0/24 any ( msg:"LAB FIN probe (no connection)"; flow:to_server,not_established; flags:F,12; sid:1000060; rev:1; )
+alert tcp 10.0.0.0/24 any -> 10.0.0.0/24 any ( msg:"LAB XMAS probe (FIN+PSH+URG)"; flags:FPU,12; sid:1000061; rev:1; )
+alert tcp 10.0.0.0/24 any -> 10.0.0.0/24 any ( msg:"LAB NULL probe (no flags)"; flags:0; sid:1000062; rev:1; )
+# note: a lone ACK that belongs to no connection.  If Snort's stream inspector
+# drops the packet before rule matching, this stays silent; check on the VM.
+alert tcp 10.0.0.0/24 any -> 10.0.0.0/24 any ( msg:"LAB ACK probe (no connection)"; flow:to_server,not_established; flags:A,12; dsize:0; sid:1000063; rev:1; )

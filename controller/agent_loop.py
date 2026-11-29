@@ -7,7 +7,7 @@ run each request through execute() and send back tool_result blocks with the
 SAME ids — every tool_use must get exactly one tool_result, even refused or
 skipped ones, or the next API call fails.
 
-Read first: docs.claude.com -> Agents and tools -> Tool use -> overview.
+Read the model provider's tool-use documentation first.
 """
 
 from __future__ import annotations
@@ -32,6 +32,10 @@ class AgentSpec:
     system_prompt: str
     tools: list[dict]                  # tool definitions sent to the model
     one_tool_per_reply: bool = False   # True for the Attack Agent
+    # Cap on tool calls across the WHOLE turn (not just one reply).  None -> use
+    # limits.max_tool_calls_per_turn.  The Attack Agent sets 1: one attack step
+    # per turn, so monitoring/response get to act between steps.
+    max_tool_calls: Optional[int] = None
 
 
 @dataclass
@@ -159,11 +163,21 @@ def run_requests(cfg: Mapping[str, Any], spec: AgentSpec, requests: list,
                 "content": json of result.summary, "is_error": result.is_error}
     """
     max_calls = cfg["limits"]["max_tool_calls_per_turn"]
+    agent_cap = spec.max_tool_calls            # None -> only the global budget applies
     results: list[dict] = []
     for index, request in enumerate(requests):
+        # Calls that count against the per-agent cap.  get_state_summary is
+        # read-only (it can never start a scan), so it is exempt: otherwise an
+        # attack turn that peeks at the state first would burn its one step.
+        capped_used = sum(1 for req, _ in turn.calls if req["tool"] != "get_state_summary")
         if spec.one_tool_per_reply and index > 0:
             block = _tool_result_block(request["id"],
                                        {"error": "one tool per turn — this call was not run"}, True)
+        elif (agent_cap is not None and request["tool"] != "get_state_summary"
+              and capped_used >= agent_cap):
+            block = _tool_result_block(request["id"],
+                                       {"error": "one step per turn — reply with a short line of text now"},
+                                       True)
         elif turn.count >= max_calls:
             block = _tool_result_block(request["id"],
                                        {"error": "tool budget for this turn used up — give your final answer now"},

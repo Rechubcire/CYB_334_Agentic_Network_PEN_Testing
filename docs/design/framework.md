@@ -112,7 +112,7 @@ One JSON object per run is the only way agents talk to each other: each agent re
 
 # 4. Tool Definitions
 
-Seven tools cover the whole project. Each is described to Claude as a name, a one-paragraph description and a JSON input schema; the descriptions are where most of the prompt engineering happens.
+Seven tools cover the whole project. Each is described to the LLM as a name, a one-paragraph description and a JSON input schema; the descriptions are where most of the prompt engineering happens.
 
 | **Tool**               | **Agent**  | **Inputs**                                 | **What the wrapper does**                                                            | **Controller's check**                                           |
 |------------------------|------------|--------------------------------------------|--------------------------------------------------------------------------------------|------------------------------------------------------------------|
@@ -241,7 +241,7 @@ One JSON object per line (JSONL) in logs/\<run_id\>.jsonl. Every line has time, 
 
 | **event**    | **Logged when**                            | **Extra fields**                        |
 |--------------|--------------------------------------------|-----------------------------------------|
-| llm_call     | Every Claude API request                   | model, input/output tokens, stop reason |
+| llm_call     | Every LLM API request                      | model, input/output tokens, stop reason |
 | tool_request | An agent asks for a tool                   | tool, arguments                         |
 | refusal      | The controller blocks a request            | tool, arguments, reason                 |
 | approval     | The human gate fires                       | action, answer, operator name           |

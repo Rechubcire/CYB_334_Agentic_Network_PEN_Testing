@@ -61,6 +61,10 @@ SETTINGS = {
 
     # ---------------------------------------------------------------- snort
     # R1: confirm these paths on the pinned Snort build (`snort -V`).
+    #   stock_config  the config Snort ships with; snort_runner loads it first, then
+    #                 our ids/snort.lua (overrides) and ids/local.rules (-R) on top.
+    #                 So validate with ids/snort_runner.py: config_test(), NOT `snort -c ids/snort.lua -T`.
+    #   alert_file_name  written by the alert_json logger into the run's log directory.
     "snort": {
         "binary": "snort",
         "stock_config": "/usr/local/etc/snort/snort.lua",
@@ -96,7 +100,15 @@ SETTINGS = {
     # Pseudocode §12.1). The prompt holds the same rubric in words.
     "response": {
         "scan_gids": [122],        # Snort generator ids that mean "port scan": 122 = port_scan inspector
-        "scan_sids": [],           # TODO(R1): our scan SIDs from ids/local.rules, filled once that file exists
+        # Our scan rules from ids/local.rules (SIDs 1000010 and up).  Left out on purpose:
+        # 1000001 (ICMP smoke test) and 1000002 (ping sweep) - the rubric rates those "low"
+        # unless the source hit 2+ hosts.  tests/test_lab_ids.py checks this list matches the rules file.
+        "scan_sids": [1000010, 1000011,                      # syn_top_ports, slow_syn
+                      1000020,                               # connect_scan
+                      1000030, 1000031, 1000032,             # service_version probes
+                      1000040,                               # fragmented_syn
+                      1000050, 1000051, 1000052,             # os_detect
+                      1000060, 1000061, 1000062, 1000063],   # scapy fin / xmas / null / ack
         "rubric_window_s": 60,     # "hosts hit" window: distinct dst from one src within this many seconds
     },
 
