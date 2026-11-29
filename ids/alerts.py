@@ -14,9 +14,14 @@ Alerts where src or dst is outside the lab are dropped (controller.scope.in_scop
 
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Mapping
+
+from controller.clock import parse_iso
+from controller.scope import in_scope
 
 
 @dataclass
@@ -31,12 +36,46 @@ class AlertReader:
         return cls(path=Path(run_dir) / cfg["snort"]["alert_file_name"])
 
 
-# ------------------------------------------------------------------- TODO (R1)
 def parse_snort_time(text: str, year: int) -> str:
     """Snort's timestamp has no year, e.g. '11/30-18:20:05.123456'.
     With -U it is UTC. Return ISO UTC with milliseconds (controller.clock format).
-    `year` comes from the run's start time."""
-    raise NotImplementedError("TODO(R1): parse_snort_time — Pseudocode §9.3")
+    `year` comes from the run's start time.  Also accepts 'YY/MM/DD-...' (snort -y)."""
+    date_part, _, time_part = text.strip().partition("-")
+    pieces = date_part.split("/")
+    if len(pieces) == 3:                         # snort -y: 26/11/30
+        yy, month, day = (int(p) for p in pieces)
+        year = 2000 + yy if yy < 100 else yy
+    elif len(pieces) == 2:
+        month, day = (int(p) for p in pieces)
+    else:
+        raise ValueError(f"bad snort timestamp {text!r}")
+    clock, _, frac = time_part.partition(".")
+    hour, minute, second = (int(p) for p in clock.split(":"))
+    micro = int((frac + "000000")[:6]) if frac else 0
+    dt = datetime(year, month, day, hour, minute, second, micro, tzinfo=timezone.utc)
+    return dt.isoformat(timespec="milliseconds")
+
+
+def _run_year(state: Mapping[str, Any]) -> int:
+    try:
+        return parse_iso(state["started_at"]).year
+    except (KeyError, TypeError, ValueError):
+        return datetime.now(timezone.utc).year
+
+
+def _normalize(raw: Mapping[str, Any], year: int) -> dict:
+    """One alert_json object -> the alert record in the module docstring."""
+    port = raw.get("dst_port")
+    return {
+        "time": parse_snort_time(str(raw["timestamp"]), year),
+        "src": raw.get("src_addr"),
+        "dst": raw.get("dst_addr"),
+        "dst_port": int(port) if isinstance(port, int) else None,
+        "proto": raw.get("proto"),
+        "gid": raw.get("gid"),
+        "sid": raw.get("sid"),
+        "msg": raw.get("msg") or "",
+    }
 
 
 def read_new(reader: AlertReader, state: Mapping[str, Any]) -> list[dict]:
@@ -49,6 +88,37 @@ def read_new(reader: AlertReader, state: Mapping[str, Any]) -> list[dict]:
     each complete line: json.loads -> normalize to the record above;
         bad JSON -> reader.malformed += 1, continue
         keep only if in_scope(src) and in_scope(dst)
-    Tip: open in binary mode and decode, so offset counts bytes, not characters.
+    Binary mode so offset counts bytes, not characters.
     """
-    raise NotImplementedError("TODO(R1): read_new — Pseudocode §9.3")
+    path = Path(reader.path)
+    if not path.exists():
+        return []
+    if path.stat().st_size < reader.offset:          # Snort restarted: new, shorter file
+        reader.offset = 0
+        reader.leftover = ""
+    with open(path, "rb") as fh:
+        fh.seek(reader.offset)
+        chunk = fh.read()
+    reader.offset += len(chunk)
+
+    text = reader.leftover + chunk.decode("utf-8", "replace")
+    lines = text.split("\n")
+    reader.leftover = lines.pop()                    # "" when text ended in a newline
+
+    year = _run_year(state)
+    alerts: list[dict] = []
+    for line in lines:
+        if not line.strip():
+            continue
+        try:
+            raw = json.loads(line)
+            if not isinstance(raw, dict):
+                raise ValueError("not an object")
+            alert = _normalize(raw, year)
+        except (ValueError, KeyError, TypeError):
+            reader.malformed += 1
+            continue
+        if in_scope(alert["src"], state) and in_scope(alert["dst"], state):
+            alerts.append(alert)
+    alerts.sort(key=lambda a: a["time"])
+    return alerts
