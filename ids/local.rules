@@ -41,8 +41,8 @@ alert icmp 10.0.0.0/24 any -> 10.0.0.0/24 any ( msg:"LAB ICMP test"; sid:1000001
 # technique: ping_sweep   (expect: caught)
 # nmap -sn --disable-arp-ping sends an ICMP echo request to every address in the
 # /24.  Three echo requests from one source inside 5 s is a sweep, not a ping.
-# Not in scan_sids: the Framework rates a lone sweep "low"; the rubric raises it
-# to "high" by itself once the source has hit 2+ hosts.
+# Not in scan_sids: the rubric rates a sweep "low", and ICMP / ping_sweep findings
+# never count toward its "2+ hosts" high rule (agents/response/rubric.py).
 alert icmp 10.0.0.0/24 any -> 10.0.0.0/24 any ( msg:"LAB ping sweep (ICMP echo burst)"; itype:8; detection_filter:track by_src, count 3, seconds 5; sid:1000002; rev:1; )
 
 # ------------------------------------------------------------------ SYN scans

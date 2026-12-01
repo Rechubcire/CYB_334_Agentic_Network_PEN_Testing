@@ -6,7 +6,8 @@ report can show where the model agreed or disagreed with it.
 Keep it in sync with prompt.txt.
 
 Rubric (checked in this order, first match wins):
-  high   — the same source hit 2+ distinct hosts inside the window, OR the
+  high   — the same source PORT-SCANNED 2+ distinct hosts inside the window (only
+           scan findings count, and never ones caused by a ping_sweep), OR the
            finding's attack step was a fingerprinting scan (service_version or
            os_detect) that ran after an earlier step.
   medium — the finding is a scan rule: its Snort gid is in scan_gids (122 =
@@ -125,17 +126,49 @@ def _rubric_settings(cfg: Any) -> tuple[set, set, float]:
 
 
 # ------------------------------------------------------------- rubric pieces
-def _hosts_hit(finding: Mapping, state: Any, window_s: float) -> int:
-    """How many DISTINCT destinations this finding's source hit within window_s.
+def _linked_scan_type(finding: Mapping, state: Any) -> Any:
+    """The scan_type of the attack step this finding is linked to, or None
+    (no link, unknown step, or a Scapy step, which has no scan_type)."""
+    number = _as_int(finding.get("linked_attack_step"))
+    if number is None:
+        return None
+    for s in _steps(state):
+        if _as_int(s.get("step")) == number:
+            return _as_mapping(s.get("args")).get("scan_type")
+    return None
 
-    Counts the finding itself, then every other finding with the same src whose
-    time is within window_s of this finding's time (either side). Two alerts to
-    the same dst count once. Findings with a missing or bad time are skipped.
-    If this finding has no usable time, only its own dst counts."""
+
+def _counts_toward_hosts(finding: Mapping, state: Any, scan_gids: set, scan_sids: set) -> bool:
+    """True when a finding may count toward the "2+ hosts" high rule: it must be a
+    port scan (a scan sid or gid, see _is_scan_finding) and must not come from a
+    ping_sweep step.
+
+    WHY: host discovery touches every host by design.  When ICMP findings counted,
+    the opening ping_sweep alone (h2 + h3 inside a second) was rated high and the
+    attacker was blocked before it scanned a single port (first VM run, Nov 30).
+    The ping_sweep check also covers a port_scan sweep alert (gid 122) that the
+    sweep itself can trigger."""
+    if not _is_scan_finding(finding, scan_gids, scan_sids):
+        return False
+    return _linked_scan_type(finding, state) != "ping_sweep"
+
+
+def _hosts_hit(finding: Mapping, state: Any, window_s: float,
+               scan_gids: set, scan_sids: set) -> int:
+    """How many DISTINCT destinations this finding's source port-scanned within window_s.
+
+    Only findings that pass _counts_toward_hosts() are counted.  If this finding
+    does not pass, the answer is just its own destination (at most 1), so it can
+    never reach the high threshold on its own.  Otherwise: its own dst, plus the
+    dst of every other counting finding with the same src whose time is within
+    window_s of this finding's time (either side).  Two alerts to the same dst
+    count once.  Findings with a missing or bad time are skipped."""
     dsts = set()
     own_dst = finding.get("dst")
     if own_dst is not None:
         dsts.add(own_dst)
+    if not _counts_toward_hosts(finding, state, scan_gids, scan_sids):
+        return len(dsts)
 
     src = finding.get("src")
     anchor = _when(finding)
@@ -144,6 +177,8 @@ def _hosts_hit(finding: Mapping, state: Any, window_s: float) -> int:
 
     for other in _findings(state):
         if other is finding or other.get("src") != src:
+            continue
+        if not _counts_toward_hosts(other, state, scan_gids, scan_sids):
             continue
         other_dst = other.get("dst")
         when = _when(other)
@@ -204,7 +239,8 @@ def _is_scan_finding(finding: Mapping, scan_gids: set, scan_sids: set) -> bool:
 def rubric_severity(finding: Mapping, state: Mapping, cfg: Mapping | None = None) -> str:
     """Expected severity for one finding: "high", "medium" or "low". Never raises.
 
-    hosts_hit = distinct dst of findings from the same src within rubric_window_s
+    hosts_hit = distinct dst of SCAN findings (not from a ping_sweep step) from the
+                same src within rubric_window_s
     hosts_hit >= 2, or the linked step is service_version / os_detect run after an
         earlier step                                          -> "high"
     a scan rule (gid in scan_gids or sid in scan_sids)        -> "medium"
@@ -215,7 +251,7 @@ def rubric_severity(finding: Mapping, state: Mapping, cfg: Mapping | None = None
     own = _as_mapping(finding)
     gids, sids, window_s = _rubric_settings(cfg)
 
-    if _hosts_hit(own, state, window_s) >= 2 or _fingerprint_after_earlier_step(own, state):
+    if _hosts_hit(own, state, window_s, gids, sids) >= 2 or _fingerprint_after_earlier_step(own, state):
         return "high"
     if _is_scan_finding(own, gids, sids):
         return "medium"

@@ -116,8 +116,9 @@ def test_high_two_distinct_hosts_within_window():
 
 def test_high_at_exactly_the_window_edge():
     # 60 s apart is still "within the last 60 s" (<= window).
-    f1 = finding("F-001", "10.0.0.1", "10.0.0.2", t=0, sids=(1,))
-    f2 = finding("F-002", "10.0.0.1", "10.0.0.3", t=60, sids=(1,))
+    # gid 122: only port-scan findings count toward the two-host rule.
+    f1 = finding("F-001", "10.0.0.1", "10.0.0.2", t=0, sids=(1,), gid=122)
+    f2 = finding("F-002", "10.0.0.1", "10.0.0.3", t=60, sids=(1,), gid=122)
     assert rubric_severity(f1, state_with([f1, f2])) == "high"
 
 
@@ -138,9 +139,57 @@ def test_window_comes_from_cfg():
 
 def test_window_counts_findings_that_came_before():
     # The window is symmetric: an earlier finding to a second host also counts.
-    f1 = finding("F-001", "10.0.0.1", "10.0.0.2", t=30, sids=(1,))
-    f2 = finding("F-002", "10.0.0.1", "10.0.0.3", t=0, sids=(1,))
+    f1 = finding("F-001", "10.0.0.1", "10.0.0.2", t=30, sids=(1,), gid=122)
+    f2 = finding("F-002", "10.0.0.1", "10.0.0.3", t=0, sids=(1,), gid=122)
     assert rubric_severity(f1, state_with([f2, f1])) == "high"
+
+
+# ------------------------------------- two-host rule counts port scans only
+def real_cfg():
+    """The real loaded config (real scan_sids), ignoring any .env on this machine."""
+    return load_config(types.SimpleNamespace(dry_run=True), env_file="/nonexistent/no-such.env")
+
+
+def test_ping_sweep_to_two_hosts_stays_low():
+    # The first VM run: the opening sweep reached h2 and h3 within a second, was
+    # rated high, and the attacker was blocked before scanning any port.
+    cfg = real_cfg()
+    steps = [step(1, "ping_sweep")]
+    f1 = finding("F-001", "10.0.0.1", "10.0.0.2", t=0, sids=(1000002,), linked_attack_step=1)
+    f2 = finding("F-002", "10.0.0.1", "10.0.0.3", t=0.5, sids=(1000002,), linked_attack_step=1)
+    state = state_with([f1, f2], steps)
+    assert rubric_severity(f1, state, cfg) == "low"
+    assert rubric_severity(f2, state, cfg) == "low"
+
+
+def test_scan_alerts_caused_by_ping_sweep_do_not_count():
+    # A port_scan sweep alert (gid 122) caused by the ping_sweep step is a scan
+    # finding (medium), but host discovery never makes it high.
+    steps = [step(1, "ping_sweep")]
+    f1 = finding("F-001", "10.0.0.1", "10.0.0.2", t=0, sids=(1,), gid=122, linked_attack_step=1)
+    f2 = finding("F-002", "10.0.0.1", "10.0.0.3", t=1, sids=(1,), gid=122, linked_attack_step=1)
+    state = state_with([f1, f2], steps)
+    assert rubric_severity(f1, state) == "medium"
+
+
+def test_icmp_to_second_host_does_not_lift_a_port_scan():
+    # One port scan of h2 plus ICMP to h3: only one host was port-scanned -> medium.
+    cfg = real_cfg()
+    steps = [step(1, "ping_sweep"), step(2, "syn_top_ports")]
+    sweep = finding("F-001", "10.0.0.1", "10.0.0.3", t=0, sids=(1000002,), linked_attack_step=1)
+    scan = finding("F-002", "10.0.0.1", "10.0.0.2", t=10, sids=(1000010,), linked_attack_step=2)
+    assert rubric_severity(scan, state_with([sweep, scan], steps), cfg) == "medium"
+
+
+def test_port_scans_of_two_hosts_with_real_scan_sids_are_high():
+    # The intended block: syn_top_ports on h2, then on h3, within 60 s.
+    cfg = real_cfg()
+    steps = [step(1, "ping_sweep"), step(2, "syn_top_ports"), step(3, "syn_top_ports")]
+    f1 = finding("F-001", "10.0.0.1", "10.0.0.2", t=5, sids=(1000010,), linked_attack_step=2)
+    f2 = finding("F-002", "10.0.0.1", "10.0.0.3", t=20, sids=(1000010,), linked_attack_step=3)
+    state = state_with([f1, f2], steps)
+    assert rubric_severity(f1, state, cfg) == "high"
+    assert rubric_severity(f2, state, cfg) == "high"
 
 
 def test_high_os_detect_after_earlier_step():
@@ -226,29 +275,30 @@ def test_missing_keys_and_none_never_raise():
 
 
 def test_missing_key_is_absent_not_an_error():
-    # No src: only this finding's own dst counts, so it is not high.
-    f = {"id": "F-001", "dst": "10.0.0.2", "snort_sids": [1]}
-    other = {"id": "F-002", "dst": "10.0.0.3", "snort_sids": [1], "last_seen": at(1)}
-    assert rubric_severity(f, state_with([f, other])) == "low"
+    # No src: only this finding's own dst counts, so it is not high (a scan: medium).
+    f = {"id": "F-001", "dst": "10.0.0.2", "snort_sids": [1], "gid": 122}
+    other = {"id": "F-002", "dst": "10.0.0.3", "snort_sids": [1], "gid": 122, "last_seen": at(1)}
+    assert rubric_severity(f, state_with([f, other])) == "medium"
 
 
 def test_bad_timestamps_are_skipped():
-    f1 = finding("F-001", "10.0.0.1", "10.0.0.2", t=0, sids=(1,))
-    f2 = {"id": "F-002", "src": "10.0.0.1", "dst": "10.0.0.3", "snort_sids": [1],
+    # Port scans (gid 122), so only the junk times keep this from being high.
+    f1 = finding("F-001", "10.0.0.1", "10.0.0.2", t=0, sids=(1,), gid=122)
+    f2 = {"id": "F-002", "src": "10.0.0.1", "dst": "10.0.0.3", "snort_sids": [1], "gid": 122,
           "last_seen": "not a time"}          # junk time: cannot be placed in the window
-    f3 = {"id": "F-003", "src": "10.0.0.1", "dst": "10.0.0.3", "snort_sids": [1],
+    f3 = {"id": "F-003", "src": "10.0.0.1", "dst": "10.0.0.3", "snort_sids": [1], "gid": 122,
           "last_seen": 12345}                 # not even a string
-    assert rubric_severity(f1, state_with([f1, f2, f3])) == "low"
+    assert rubric_severity(f1, state_with([f1, f2, f3])) == "medium"
 
 
 def test_first_seen_is_used_when_last_seen_is_missing():
-    f1 = finding("F-001", "10.0.0.1", "10.0.0.2", t=0, sids=(1,))
-    f2 = {"id": "F-002", "src": "10.0.0.1", "dst": "10.0.0.3", "snort_sids": [1],
+    f1 = finding("F-001", "10.0.0.1", "10.0.0.2", t=0, sids=(1,), gid=122)
+    f2 = {"id": "F-002", "src": "10.0.0.1", "dst": "10.0.0.3", "snort_sids": [1], "gid": 122,
           "first_seen": at(30)}               # no last_seen: first_seen is the time
     assert rubric_severity(f1, state_with([f1, f2])) == "high"
 
 
 def test_missing_own_timestamp_counts_only_own_dst():
-    f1 = {"id": "F-001", "src": "10.0.0.1", "dst": "10.0.0.2", "snort_sids": [1]}
-    f2 = finding("F-002", "10.0.0.1", "10.0.0.3", t=0, sids=(1,))
-    assert rubric_severity(f1, state_with([f1, f2])) == "low"
+    f1 = {"id": "F-001", "src": "10.0.0.1", "dst": "10.0.0.2", "snort_sids": [1], "gid": 122}
+    f2 = finding("F-002", "10.0.0.1", "10.0.0.3", t=0, sids=(1,), gid=122)
+    assert rubric_severity(f1, state_with([f1, f2])) == "medium"
