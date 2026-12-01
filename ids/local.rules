@@ -70,9 +70,9 @@ alert tcp 10.0.0.0/24 any -> 10.0.0.0/24 any ( msg:"LAB connect scan (RST after 
 # nmap -sV sends probe strings to open ports.  These are three of its default
 # probes (nmap-service-probes): GetRequest, HTTPOptions, RTSPRequest.
 # |0d 0a| = CR LF.  Payload rules need an established flow to the server.
-alert tcp 10.0.0.0/24 any -> 10.0.0.0/24 any ( msg:"LAB nmap -sV probe GetRequest"; flow:to_server,established; content:"GET / HTTP/1.0|0d 0a 0d 0a|"; fast_pattern; sid:1000030; rev:1; )
-alert tcp 10.0.0.0/24 any -> 10.0.0.0/24 any ( msg:"LAB nmap -sV probe HTTPOptions"; flow:to_server,established; content:"OPTIONS / HTTP/1.0|0d 0a 0d 0a|"; fast_pattern; sid:1000031; rev:1; )
-alert tcp 10.0.0.0/24 any -> 10.0.0.0/24 any ( msg:"LAB nmap -sV probe RTSPRequest"; flow:to_server,established; content:"OPTIONS / RTSP/1.0|0d 0a 0d 0a|"; fast_pattern; sid:1000032; rev:1; )
+alert tcp 10.0.0.0/24 any -> 10.0.0.0/24 any ( msg:"LAB nmap -sV probe GetRequest"; flow:to_server,established; content:"GET / HTTP/1.0|0d 0a 0d 0a|", fast_pattern; sid:1000030; rev:1; )
+alert tcp 10.0.0.0/24 any -> 10.0.0.0/24 any ( msg:"LAB nmap -sV probe HTTPOptions"; flow:to_server,established; content:"OPTIONS / HTTP/1.0|0d 0a 0d 0a|", fast_pattern; sid:1000031; rev:1; )
+alert tcp 10.0.0.0/24 any -> 10.0.0.0/24 any ( msg:"LAB nmap -sV probe RTSPRequest"; flow:to_server,established; content:"OPTIONS / RTSP/1.0|0d 0a 0d 0a|", fast_pattern; sid:1000032; rev:1; )
 
 # ------------------------------------------------------------ fragmented SYN
 # technique: fragmented_syn   (expect: depends on defrag settings - record what you see)
@@ -90,7 +90,7 @@ alert ip 10.0.0.0/24 any -> 10.0.0.0/24 any ( msg:"LAB IP fragments (fragmented 
 #   U1 probe : UDP datagram with a 300-byte payload of 'C' (0x43) to a closed port
 alert icmp 10.0.0.0/24 any -> 10.0.0.0/24 any ( msg:"LAB OS detect (ICMP echo code 9)"; itype:8; icode:9; sid:1000050; rev:1; )
 alert tcp 10.0.0.0/24 any -> 10.0.0.0/24 any ( msg:"LAB OS detect (TCP SYN+FIN+PSH+URG)"; flags:SFPU,12; sid:1000051; rev:1; )
-alert udp 10.0.0.0/24 any -> 10.0.0.0/24 any ( msg:"LAB OS detect (UDP 300-byte C payload)"; dsize:300; content:"CCCCCCCCCCCCCCCC"; fast_pattern; sid:1000052; rev:1; )
+alert udp 10.0.0.0/24 any -> 10.0.0.0/24 any ( msg:"LAB OS detect (UDP 300-byte C payload)"; dsize:300; content:"CCCCCCCCCCCCCCCC", fast_pattern; sid:1000052; rev:1; )
 
 # ------------------------------------------------------------- scapy probes
 # technique: scapy_fin   (expect: caught - a lone FIN with no connection)
