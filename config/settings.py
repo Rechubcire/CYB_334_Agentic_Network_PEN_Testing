@@ -87,11 +87,12 @@ SETTINGS = {
     },
 
     # ------------------------------------------------------- report writer
-    # The optional end-of-run HTML report (agents/report/, turned on by
-    # --llm-report).  One model call, so it gets its own, larger limits.
+    # The end-of-run HTML report (agents/report/; on by default,
+    # --no-llm-report skips it).  One model call, so it gets its own, larger limits.
     "report": {
-        "max_output_tokens": 8000,  # a full HTML page is much longer than an agent turn
-        "timeout_s": 300,           # a long reply takes minutes, not seconds
+        "max_output_tokens": 15000, # a full HTML page is much longer than an agent turn;
+                                    # 8000 cut off a 12-step report on the VM (Nov 30)
+        "timeout_s": 600,           # a long reply takes minutes, not seconds
         "max_input_chars": 40_000,  # run data sent to the model; oldest steps dropped past this
     },
 
@@ -101,8 +102,8 @@ SETTINGS = {
     "response": {
         "scan_gids": [122],        # Snort generator ids that mean "port scan": 122 = port_scan inspector
         # Our scan rules from ids/local.rules (SIDs 1000010 and up).  Left out on purpose:
-        # 1000001 (ICMP smoke test) and 1000002 (ping sweep) - the rubric rates those "low"
-        # unless the source hit 2+ hosts.  tests/test_lab_ids.py checks this list matches the rules file.
+        # 1000001 (ICMP smoke test) and 1000002 (ping sweep) - the rubric rates those "low",
+        # and they never count toward its "2+ hosts" rule.  tests/test_lab_ids.py checks this list matches the rules file.
         "scan_sids": [1000010, 1000011,                      # syn_top_ports, slow_syn
                       1000020,                               # connect_scan
                       1000030, 1000031, 1000032,             # service_version probes
