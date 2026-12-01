@@ -156,4 +156,6 @@ def test_cli_flag_reaches_the_config():
     from config.loader import load_config
     from controller.__main__ import build_parser
     assert load_config(build_parser().parse_args(["--dry-run", "--llm-report"]))["flags"]["llm_report"] is True
-    assert load_config(build_parser().parse_args(["--dry-run"]))["flags"]["llm_report"] is False
+    # on by default; --no-llm-report turns it off
+    assert load_config(build_parser().parse_args(["--dry-run"]))["flags"]["llm_report"] is True
+    assert load_config(build_parser().parse_args(["--dry-run", "--no-llm-report"]))["flags"]["llm_report"] is False

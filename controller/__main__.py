@@ -12,7 +12,8 @@ your shell's environment, which is why the API key lives in .env).
   --approval ask|deny  deny auto-refuses every approval (unattended/test runs)
   --label              optional LLM labeler for findings
   --save-sample        copy this run into logs/sample_run/ when it ends
-  --llm-report         Report Writer also writes logs/<run_id>_report.html at the end
+  --no-llm-report      skip the Report Writer (on by default: it writes
+                       logs/<run_id>_report.html at the end with one extra model call)
   --check-api          preflight makes one tiny API call to prove the key works
 """
 
@@ -43,7 +44,10 @@ def build_parser() -> argparse.ArgumentParser:
                    help="label findings with the LLM (optional polish)")
     p.add_argument("--save-sample", action="store_true",
                    help="copy this run into logs/sample_run/")
-    p.add_argument("--llm-report", action="store_true",
+    # On by default: the HTML report is part of every run.  BooleanOptionalAction
+    # (Python 3.9+) gives both --llm-report and --no-llm-report; use the second to
+    # skip the extra model call (e.g. short Groq test runs).
+    p.add_argument("--llm-report", action=argparse.BooleanOptionalAction, default=True,
                    help="Report Writer agent writes an HTML report at the end (one extra model call)")
     p.add_argument("--check-api", action="store_true",
                    help="preflight makes one tiny API call")

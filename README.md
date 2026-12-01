@@ -25,7 +25,7 @@ Once the attacker gets blocked, a noisy scan stops working. The Attack Agent not
 | Attack Agent (`agents/attack/`) | Chooses the next probe through structured tools (`nmap_scan`, `scapy_probe`). It picks a scan *type* by name; the wrapper owns the actual flags. |
 | Monitoring Agent (`agents/monitoring/`) | Parses Snort 3 `alert_json` output into findings; an optional LLM step groups and labels them. |
 | Response Agent (`agents/response/`) | Rates severity (low / medium / high) and picks `monitor`, `block_host` or `unblock_host`. |
-| Report Writer (`agents/report/`) | Optional (`--llm-report`). One model call after the run ends: turns the final state and metrics into a readable HTML report. The numbers are computed in code first; the model only writes them up. |
+| Report Writer (`agents/report/`) | On by default (`--no-llm-report` skips it). One model call after the run ends: turns the final state and metrics into a readable HTML report. The numbers are computed in code first; the model only writes them up. |
 | Lab (`lab/`) | Mininet topology: attacker `h1` (10.0.0.1), switch `s1`, targets `h2` (10.0.0.2: HTTP) and `h3` (10.0.0.3: SSH, TCP 8080). |
 | IDS (`ids/`) | Our `snort.lua` overrides (`port_scan` inspector, `alert_json` logger) and `local.rules` (SIDs 1,000,000+). Snort listens on `s1-eth1`. |
 
@@ -138,7 +138,7 @@ Output:
 | `logs/<run_id>.jsonl` | One JSON line per event: LLM calls, tool requests, refusals, approvals, results, decisions |
 | `logs/<run_id>_state.json` | The final shared state (attack steps, findings, responses, metrics) |
 | `logs/<run_id>_report.md` | Run report: detection rate, mean time to detect / respond, per-technique table |
-| `logs/<run_id>_report.html` | Only with `--llm-report`: the same results written up as a readable report (open in a browser; print to PDF if needed) |
+| `logs/<run_id>_report.html` | Unless `--no-llm-report` was given: the same results written up as a readable report (open in a browser; print to PDF if needed) |
 
 ### Testing for free with Groq
 
@@ -149,8 +149,8 @@ For day-to-day testing you can run the agents on [Groq](https://console.groq.com
 3. Check the key, then run a short test:
 
 ```bash
-sudo .venv/bin/python -m controller --provider groq --check-api --max-steps 1
-sudo .venv/bin/python -m controller --provider groq --max-steps 8
+sudo .venv/bin/python -m controller --provider groq --check-api --max-steps 1 --no-llm-report
+sudo .venv/bin/python -m controller --provider groq --max-steps 8 --no-llm-report
 ```
 
 `GROQ_DEV_MODEL` / `GROQ_DEMO_MODEL` pick the model (`--model dev|demo`); it must be one that supports tool use (`openai/gpt-oss-20b`, `openai/gpt-oss-120b`, `llama-3.3-70b-versatile`, …).
@@ -158,7 +158,7 @@ sudo .venv/bin/python -m controller --provider groq --max-steps 8
 Things to know about the free tier:
 
 - **It is rate-limited per minute and per day, per model** (your exact limits: <https://console.groq.com/settings/limits>). When a per-minute limit is hit the controller waits as long as Groq asks and retries, so runs are slower. When a daily limit is used up the run stops cleanly with `LLM API unavailable`. Keep test runs short with `--max-steps`.
-- **One request must fit in a minute's token limit**, so on Groq the Report Writer (`--llm-report`) sends less run data and writes a shorter report (`config/settings.py` → `llm.groq`).
+- **One request must fit in a minute's token limit**, so on Groq the Report Writer sends less run data and writes a shorter report (`config/settings.py` → `llm.groq`).
 - Open models are less reliable at tool use than the demo model: expect more refused calls and more steps without a stated reason. That is a model difference, not a bug — compare with an Anthropic run before tuning prompts.
 
 ### Manual pipeline (midpoint check)

@@ -68,7 +68,7 @@ sudo lab/reset_lab.sh && sudo .venv/bin/python -m controller --model demo
 # 2 — watch
 tail -f logs/<run_id>.jsonl
 ```
-Options: `--no-response` (baseline run for the adaptation comparison), `--max-steps N`, `--approval deny`, `--label`, `--save-sample`.
+Options: `--no-response` (baseline run for the adaptation comparison), `--max-steps N`, `--approval deny`, `--label`, `--save-sample`, `--no-llm-report` (skip the HTML report, which is on by default).
 
 ---
 
