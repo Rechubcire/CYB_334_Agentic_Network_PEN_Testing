@@ -45,11 +45,16 @@ Agents never talk to each other directly. They read and append to one shared JSO
 
 ## Setup
 
+Two step-by-step guides with expected output and troubleshooting (HTML: download the file and open it in a browser):
+
+- [`docs/VM_QUICK_START.html`](docs/VM_QUICK_START.html): import the prepared VM, add an API key, run the demo, read the report.
+- [`docs/SETUP_GUIDE.html`](docs/SETUP_GUIDE.html): build the whole environment on a clean Ubuntu 22.04 VM (Option B below, in more detail).
+
 ### Option A — import the prepared VM
 
-1. Import the `.ova` (VMware: File → Open; VirtualBox: File → Import Appliance). _TODO: link to the shared `.ova`._
-2. Boot it and open a terminal in `~/CYB_334_Agentic_Network_PEN_Testing`.
-3. `cp .env.example .env` and put your API key in `ANTHROPIC_API_KEY` (or a Groq key in `GROQ_API_KEY` with `LLM_PROVIDER=groq`).
+1. Import `CYB_334_Agentic_Network_PEN_Testing_VM.ova` (VMware Workstation: File → Open; Fusion: File → Import). _TODO: link to the shared `.ova`._
+2. Log in as `demo` (password `demo`, also the `sudo` password) and open a terminal in `~/CYB_334_Agentic_Network_PEN_Testing`.
+3. Open `.env` and put your API key in `ANTHROPIC_API_KEY` (or a Groq key in `GROQ_API_KEY` with `LLM_PROVIDER=groq`). The VM ships without a key.
 4. Skip to [Running it](#running-it).
 
 ### Option B — build it yourself (Ubuntu 22.04)

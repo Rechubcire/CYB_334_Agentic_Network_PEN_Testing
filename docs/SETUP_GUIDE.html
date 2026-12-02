@@ -1,0 +1,959 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CYB 334 Setup and User Guide</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@600;800&family=Source+Sans+3:ital,wght@0,400;0,600;0,700;1,400&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE   clear, procedural lab manual for a grader rebuilding the project on a clean VM
+   IDEA    a lab runbook: numbered steps you tick off, with the exact terminal and the expected output
+   PICTURE the lab itself: h1 / s1 / h2 / h3 inside the VM, Snort on s1-eth1, the controller and the one HTTPS path out
+   COLOUR  same family as the earlier course guides: white page, ink, one red accent, dark code blocks
+   LAYOUT  sticky phase rail with progress on the left, one reading column on the right */
+:root {
+  --bg: #f4f5f7; --surface: #ffffff; --ink: #171a20; --muted: #59616d; --line: #dcdfe5;
+  --accent: #b0142c; --accent-soft: #fbeaed; --code-bg: #12161c; --code-ink: #e4e8ee;
+  --warn: #8a4b00; --warn-soft: #fff3df; --ok: #1d6b3a; --ok-soft: #e5f4ea;
+  --blue: #1f5fa8; --blue-soft: #e8f0fa;
+  --font-display: "Archivo", "Helvetica Neue", Arial, sans-serif;
+  --font-body: "Source Sans 3", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0f1216; --surface: #171b21; --ink: #e6e9ed; --muted: #9ba4af; --line: #2a3038;
+    --accent: #ff5d72; --accent-soft: #2b161a; --code-bg: #0a0d11; --code-ink: #dfe4ea;
+    --warn: #ffb54d; --warn-soft: #2a2010; --ok: #6fd394; --ok-soft: #12261a;
+    --blue: #7fb2ee; --blue-soft: #122033; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0f1216; --surface: #171b21; --ink: #e6e9ed; --muted: #9ba4af; --line: #2a3038;
+  --accent: #ff5d72; --accent-soft: #2b161a; --code-bg: #0a0d11; --code-ink: #dfe4ea;
+  --warn: #ffb54d; --warn-soft: #2a2010; --ok: #6fd394; --ok-soft: #12261a;
+  --blue: #7fb2ee; --blue-soft: #122033; color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; scroll-padding-top: 20px; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--font-body); font-size: 17px; line-height: 1.55; overflow-x: clip; }
+a { color: var(--accent); }
+a:focus-visible, button:focus-visible, input:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 3px; }
+h1, h2, h3 { font-family: var(--font-display); line-height: 1.2; text-wrap: balance; margin: 0; }
+h1 { font-size: clamp(1.8rem, 3.6vw, 2.5rem); font-weight: 800; letter-spacing: -0.01em; }
+h2 { font-size: 1.55rem; font-weight: 800; }
+h3 { font-size: 1.1rem; font-weight: 600; margin-top: 0.4em; }
+code { font-family: var(--font-mono); font-size: 0.86em; background: var(--accent-soft); padding: 0.05em 0.35em; border-radius: 4px; overflow-wrap: anywhere; }
+p { margin: 0 0 0.8em; }
+ul, ol { margin: 0 0 0.8em; padding-left: 1.3em; }
+li { margin: 0.2em 0; }
+
+.shell { display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 40px; max-width: 1180px; margin: 0 auto; padding: 32px 24px 80px; }
+@media (max-width: 960px) { .shell { grid-template-columns: 1fr; gap: 20px; padding: 20px 16px 60px; } }
+
+.rail { position: sticky; top: 24px; align-self: start; display: grid; gap: 14px; max-height: calc(100vh - 48px); overflow-y: auto; }
+@media (max-width: 960px) { .rail { position: static; max-height: none; } }
+.rail-title { font-family: var(--font-display); font-weight: 800; font-size: 0.95rem; color: var(--muted); }
+.overall { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 14px; display: grid; gap: 8px; }
+.overall strong { font-family: var(--font-display); font-size: 1.6rem; font-variant-numeric: tabular-nums; }
+.bar { height: 6px; background: var(--line); border-radius: 99px; overflow: hidden; }
+.bar > span { display: block; height: 100%; width: 0; background: var(--accent); transition: width 0.25s; }
+@media (prefers-reduced-motion: reduce) { .bar > span { transition: none; } }
+.phase-nav { list-style: none; padding: 0; margin: 0; display: grid; gap: 4px; }
+@media (max-width: 960px) { .phase-nav { grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); } }
+.phase-nav a { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; padding: 8px 10px; border-radius: 8px; text-decoration: none; color: var(--ink); border: 1px solid transparent; }
+.phase-nav a:hover { background: var(--surface); border-color: var(--line); }
+.pn-name { font-weight: 600; font-size: 0.95rem; }
+.pn-count { font-size: 0.8rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.pn-sub { font-size: 0.8rem; color: var(--muted); grid-column: 1 / -1; }
+.phase-nav .bar { grid-column: 1 / -1; height: 3px; }
+.reset { font: inherit; font-size: 0.85rem; color: var(--muted); background: none; border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; cursor: pointer; justify-self: start; min-height: 40px; }
+.reset:hover { color: var(--ink); }
+
+main { max-width: 800px; min-width: 0; display: grid; gap: 48px; }
+main > *, .phase > *, ol.steps > *, .step > *, .step-body > *, .step-head label { min-width: 0; }
+header.intro { display: grid; gap: 14px; }
+.eyebrow { font-size: 0.9rem; font-weight: 700; color: var(--accent); }
+.lead { font-size: 1.12rem; color: var(--muted); max-width: 66ch; }
+
+.fig { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 10px; }
+.fig svg { display: block; width: 100%; height: auto; }
+.fig svg text { font-family: var(--font-body); fill: var(--ink); }
+.fig .mono { font-family: var(--font-mono); }
+.fig .muted { fill: var(--muted); }
+.fig .box { fill: var(--surface); stroke: var(--line); stroke-width: 1.5; }
+.fig .vm { fill: var(--bg); stroke: var(--muted); stroke-width: 1.2; stroke-dasharray: 6 5; }
+.fig .net { fill: var(--blue-soft); stroke: var(--blue); stroke-width: 1.2; }
+.fig .atk { fill: var(--accent-soft); stroke: var(--accent); stroke-width: 1.8; }
+.fig .tgt { fill: var(--ok-soft); stroke: var(--ok); stroke-width: 1.8; }
+.fig .ids { fill: var(--warn-soft); stroke: var(--warn); stroke-width: 1.8; }
+.fig .wire { stroke: var(--ink); stroke-width: 2; fill: none; }
+.fig .dash { stroke: var(--muted); stroke-width: 1.5; fill: none; stroke-dasharray: 4 4; }
+.fig .drop { stroke: var(--accent); stroke-width: 2.5; }
+figcaption { font-size: 0.9rem; color: var(--muted); padding: 8px 6px 2px; }
+
+.glance { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
+.glance div { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; }
+.glance b { display: block; font-family: var(--font-display); font-size: 1.25rem; }
+.glance span { color: var(--muted); font-size: 0.92rem; }
+
+section.phase { display: grid; gap: 16px; scroll-margin-top: 20px; }
+.phase-head { display: grid; gap: 6px; padding-bottom: 12px; border-bottom: 2px solid var(--ink); }
+.phase-head .meta { display: flex; flex-wrap: wrap; gap: 8px; }
+.pill { font-size: 0.8rem; font-weight: 700; padding: 2px 9px; border-radius: 99px; background: var(--accent-soft); color: var(--accent); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pill.neutral { background: var(--surface); color: var(--muted); border: 1px solid var(--line); }
+
+ol.steps { list-style: none; padding: 0; margin: 0; display: grid; gap: 12px; }
+.step { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px; display: grid; gap: 10px; }
+.step.done { border-color: var(--ok); }
+.step-head { display: grid; grid-template-columns: auto 1fr; gap: 12px; align-items: start; }
+.step-head input { width: 22px; height: 22px; margin-top: 2px; accent-color: var(--accent); cursor: pointer; }
+.step-head label { cursor: pointer; display: grid; gap: 2px; }
+.step-num { font-family: var(--font-mono); font-size: 0.78rem; color: var(--muted); }
+.step-title { font-family: var(--font-display); font-weight: 600; font-size: 1.08rem; }
+.step.done .step-title { color: var(--muted); }
+.step-body { padding-left: 34px; }
+@media (max-width: 520px) { .step-body { padding-left: 0; } }
+.step-body > *:last-child { margin-bottom: 0; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px; }
+.card > *:last-child { margin-bottom: 0; }
+
+.term { display: inline-block; font-size: 0.78rem; font-weight: 700; padding: 1px 8px; border-radius: 5px; margin-bottom: 6px; background: var(--code-bg); color: var(--code-ink); }
+.term.b { background: var(--blue); color: #fff; }
+
+.callout { border-left: 4px solid var(--accent); background: var(--accent-soft); padding: 12px 14px; border-radius: 0 8px 8px 0; margin-bottom: 0.9em; }
+.callout.warn { border-color: var(--warn); background: var(--warn-soft); }
+.callout.ok { border-color: var(--ok); background: var(--ok-soft); }
+.callout > *:last-child { margin-bottom: 0; }
+.callout-label { font-weight: 700; font-size: 0.85rem; display: block; margin-bottom: 4px; color: var(--accent); }
+.callout.warn .callout-label { color: var(--warn); }
+.callout.ok .callout-label { color: var(--ok); }
+
+.code { position: relative; margin: 0 0 0.9em; }
+.code pre { margin: 0; background: var(--code-bg); color: var(--code-ink); padding: 14px 16px; padding-right: 74px; border-radius: 8px; overflow-x: auto; font-family: var(--font-mono); font-size: 0.82rem; line-height: 1.55; }
+.code .copy { position: absolute; top: 8px; right: 8px; font: 600 0.78rem var(--font-body); background: #2a313b; color: #e4e8ee; border: 0; border-radius: 5px; padding: 6px 10px; cursor: pointer; }
+.code .copy:hover { background: #3a434f; }
+.code.out pre { background: var(--surface); color: var(--ink); border: 1px dashed var(--line); padding-right: 16px; }
+.out-label { font-size: 0.8rem; font-weight: 700; color: var(--muted); display: block; margin-bottom: 4px; }
+.c { color: #8c97a6; }
+
+.tbl { overflow-x: auto; margin: 0 0 0.9em; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+table { border-collapse: collapse; width: 100%; font-size: 0.92rem; }
+th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-weight: 700; background: var(--bg); white-space: nowrap; }
+tr:last-child td { border-bottom: 0; }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+td code { font-size: 0.82em; }
+.nw { white-space: nowrap; }
+@media (max-width: 600px) {
+  table { font-size: 13px; }
+  .stack thead { display: none; }
+  .stack tr { display: grid; padding-block: 10px; border-bottom: 1px solid var(--line); }
+  .stack td { display: flow-root; border: 0; padding: 3px 10px; padding-inline-start: calc(7.5em + 10px); text-align: start; }
+  .stack td::before { content: attr(data-l); float: inline-start; width: 7em; margin-inline-start: -7.5em; font-weight: 700; color: var(--muted); }
+  .stack td:empty { display: none; }
+}
+.tag { font-size: 0.78rem; font-weight: 700; padding: 1px 7px; border-radius: 99px; white-space: nowrap; }
+.tag.y { background: var(--ok-soft); color: var(--ok); }
+.tag.m { background: var(--warn-soft); color: var(--warn); }
+.tag.n { background: var(--accent-soft); color: var(--accent); }
+
+details { border: 1px solid var(--line); border-radius: 8px; padding: 10px 14px; background: var(--bg); margin-bottom: 0.9em; }
+summary { cursor: pointer; font-weight: 600; min-height: 28px; }
+details[open] summary { margin-bottom: 8px; }
+.approval { font-family: var(--font-mono); font-size: 0.8rem; white-space: pre; overflow-x: auto; background: var(--code-bg); color: var(--code-ink); border-radius: 8px; padding: 12px 14px; margin-bottom: 0.9em; }
+footer { color: var(--muted); font-size: 0.88rem; border-top: 1px solid var(--line); padding-top: 16px; }
+</style>
+<script>new MutationObserver(function(){document.querySelectorAll('.stack td:not([data-l])').forEach(function(c){var i=0,p=c;while((p=p.previousElementSibling))i+=p.colSpan;var h=c.closest('table').rows[0].cells[i];c.setAttribute('data-l',h?h.textContent:'')})}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<div class="shell">
+
+<nav class="rail" aria-label="Sections">
+  <div class="rail-title">Progress</div>
+  <div class="overall">
+    <div><strong id="ov-pct">0%</strong> <span class="pn-count" id="ov-count">0 of 0 steps</span></div>
+    <div class="bar"><span id="ov-bar"></span></div>
+  </div>
+  <ul class="phase-nav" id="phase-nav"></ul>
+  <button class="reset" id="reset" type="button">Clear all checkmarks</button>
+</nav>
+
+<main>
+<header class="intro">
+  <div class="eyebrow">CYB 334 Network Security · Final project, Track A (Agentic)</div>
+  <h1>Agentic Network Pen-Testing: setup and user guide</h1>
+  <p class="lead">How to build the lab on a clean Ubuntu 22.04 VM, run the attack → detect → respond loop, read what it writes, and fix the problems you are most likely to hit. Tick each step as you finish it; your progress is saved in this browser.</p>
+
+  <figure class="fig" style="margin:0">
+    <svg viewBox="0 0 760 360" role="img" aria-labelledby="topo-t topo-d">
+      <title id="topo-t">Lab topology</title>
+      <desc id="topo-d">One Ubuntu VM holds the controller and a Mininet network. Attacker h1 at 10.0.0.1 connects to Open vSwitch s1 on port s1-eth1, where Snort listens. Targets h2 at 10.0.0.2 with HTTP on 80, and h3 at 10.0.0.3 with SSH on 22 and a listener on 8080. The Response Agent installs a drop flow for 10.0.0.1 on s1. The only traffic leaving the VM is the controller's HTTPS call to the model API.</desc>
+      <rect class="vm" x="8" y="8" width="600" height="344" rx="14"/>
+      <text x="24" y="32" font-size="13" font-weight="700" class="muted">Ubuntu 22.04 VM</text>
+
+      <rect class="box" x="24" y="46" width="568" height="64" rx="10"/>
+      <text x="40" y="70" font-size="15" font-weight="700">Controller (plain Python, root namespace)</text>
+      <text x="40" y="92" font-size="13" class="muted">scope guard · approval gate · JSONL log · metrics · runs every tool</text>
+
+      <rect class="net" x="24" y="128" width="568" height="208" rx="12"/>
+      <text x="40" y="150" font-size="13" font-weight="700" fill="var(--blue)" style="fill:var(--blue)">Mininet lab 10.0.0.0/24 — no NAT, no default route</text>
+
+      <rect class="atk" x="44" y="176" width="150" height="70" rx="10"/>
+      <text x="60" y="202" font-size="15" font-weight="700">h1 attacker</text>
+      <text x="60" y="224" font-size="13" class="mono">10.0.0.1</text>
+
+      <rect class="box" x="266" y="186" width="96" height="50" rx="10" style="stroke:var(--ink)"/>
+      <text x="314" y="216" font-size="15" font-weight="700" text-anchor="middle">s1</text>
+
+      <rect class="tgt" x="414" y="164" width="172" height="62" rx="10"/>
+      <text x="428" y="188" font-size="15" font-weight="700">h2 web</text>
+      <text x="428" y="210" font-size="13" class="mono">10.0.0.2 :80</text>
+
+      <rect class="tgt" x="414" y="250" width="172" height="62" rx="10"/>
+      <text x="428" y="274" font-size="15" font-weight="700">h3 ssh</text>
+      <text x="428" y="296" font-size="13" class="mono">10.0.0.3 :22 :8080</text>
+
+      <path class="wire" d="M194 211 H266"/>
+      <path class="wire" d="M362 204 H388 V195 H414"/>
+      <path class="wire" d="M362 220 H388 V281 H414"/>
+      <text x="220" y="232" font-size="11" class="mono muted">s1-eth1</text>
+
+      <rect class="ids" x="166" y="270" width="190" height="50" rx="10"/>
+      <text x="182" y="292" font-size="14" font-weight="700">Snort 3 (IDS)</text>
+      <text x="182" y="310" font-size="12" class="muted">listens on s1-eth1</text>
+      <path class="dash" d="M210 270 V212"/>
+
+      <path class="drop" d="M246 198 L258 210 M258 198 L246 210"/>
+      <text x="200" y="176" font-size="11" class="mono" style="fill:var(--accent)">drop nw_src=10.0.0.1</text>
+
+      <path class="dash" d="M592 78 H640"/>
+      <rect class="box" x="640" y="46" width="112" height="64" rx="10"/>
+      <text x="696" y="72" font-size="14" font-weight="700" text-anchor="middle">Model API</text>
+      <text x="696" y="92" font-size="12" text-anchor="middle" class="muted">HTTPS only</text>
+      <text x="696" y="140" font-size="12" text-anchor="middle" class="muted">the only traffic</text>
+      <text x="696" y="156" font-size="12" text-anchor="middle" class="muted">that leaves the VM</text>
+    </svg>
+    <figcaption>The whole system runs inside one VM. Agents never touch the network directly: they ask the controller, which checks scope and then runs nmap, Scapy or <code>ovs-ofctl</code>.</figcaption>
+  </figure>
+
+  <div class="glance">
+    <div><b>~2–3 h</b><span>first build, most of it waiting on the Snort compile</span></div>
+    <div><b>1 VM</b><span>Ubuntu 22.04, 2 CPU, 4 GB RAM, 30 GB disk, NAT</span></div>
+    <div><b>1 API key</b><span>Anthropic (paid) for the demo, or Groq (free) for testing</span></div>
+    <div><b>Root</b><span>Mininet needs <code>sudo</code> for every real run</span></div>
+  </div>
+</header>
+
+<!-- ============ 0 ============ -->
+<section class="phase" id="start" data-phase="0 · Before you start" data-sub="Host, key, safety rules">
+  <div class="phase-head">
+    <div class="meta"><span class="pill neutral">~15 min</span></div>
+    <h2>0 · Before you start</h2>
+  </div>
+  <ol class="steps">
+    <li class="step" data-id="0-1">
+      <div class="step-head"><input type="checkbox" id="s0-1"><label for="s0-1"><span class="step-num">0.1</span><span class="step-title">Check the host machine</span></label></div>
+      <div class="step-body">
+        <ul>
+          <li>A hypervisor: VMware Workstation Pro, VMware Fusion, or VirtualBox 7.</li>
+          <li>At least 8 GB RAM on the host (4 GB goes to the VM) and about 35 GB free disk.</li>
+          <li>Internet access from the VM: for <code>apt</code>, <code>git</code>, <code>pip</code>, and the model API during runs.</li>
+          <li>An Ubuntu 22.04 LTS ISO (desktop or server, x86-64). Python 3.10 ships with it, and the code targets 3.10.</li>
+        </ul>
+      </div>
+    </li>
+    <li class="step" data-id="0-2">
+      <div class="step-head"><input type="checkbox" id="s0-2"><label for="s0-2"><span class="step-num">0.2</span><span class="step-title">Get a model API key</span></label></div>
+      <div class="step-body">
+        <div class="tbl"><table class="stack">
+          <thead><tr><th>Provider</th><th>Use it for</th><th>Where</th></tr></thead>
+          <tbody>
+            <tr><td>Anthropic (paid)</td><td>The recorded and live demo. Set a monthly spend limit on the account first.</td><td><a href="https://console.anthropic.com/">console.anthropic.com</a></td></tr>
+            <tr><td>Groq (free tier)</td><td>Practice runs without paying. Rate-limited per minute and per day; open models are less reliable with tools.</td><td><a href="https://console.groq.com/keys">console.groq.com/keys</a></td></tr>
+          </tbody>
+        </table></div>
+        <p>You also need model IDs: a cheaper one for testing (<code>DEV_MODEL</code>) and a stronger one for the demo (<code>DEMO_MODEL</code>). The Groq defaults are already filled in <code>.env.example</code>. Any Groq model you choose must support tool use.</p>
+      </div>
+    </li>
+    <li class="step" data-id="0-3">
+      <div class="step-head"><input type="checkbox" id="s0-3"><label for="s0-3"><span class="step-num">0.3</span><span class="step-title">Read the safety rules the code enforces</span></label></div>
+      <div class="step-body">
+        <div class="callout"><span class="callout-label">Lab only, recon only</span>
+          <ul>
+            <li><strong>Scope.</strong> <code>controller/scope.py</code> refuses any address outside <code>10.0.0.0/24</code>, refuses the attacker <code>10.0.0.1</code> as a target, and refuses a target host as a block source. This is checked in code, not left to the prompt.</li>
+            <li><strong>No raw commands.</strong> The model picks a scan type by name (for example <code>slow_syn</code>). The flags live in <code>config/settings.py: SCAN_TYPES</code>, and every subprocess gets an argument list, never a shell string.</li>
+            <li><strong>No exploitation.</strong> The only intrusive scan, <code>os_detect</code>, and any <code>request_human_approval</code> call stop and wait for a person to type <code>yes</code> and their name.</li>
+            <li><strong>Secrets.</strong> The API key lives only in <code>.env</code>, which is gitignored. The log redacts it.</li>
+          </ul>
+        </div>
+      </div>
+    </li>
+  </ol>
+</section>
+
+<!-- ============ 1 ============ -->
+<section class="phase" id="vm" data-phase="1 · Create the VM" data-sub="Ubuntu 22.04 + base packages">
+  <div class="phase-head">
+    <div class="meta"><span class="pill neutral">~30 min</span></div>
+    <h2>1 · Create the VM</h2>
+  </div>
+  <ol class="steps">
+    <li class="step" data-id="1-1">
+      <div class="step-head"><input type="checkbox" id="s1-1"><label for="s1-1"><span class="step-num">1.1</span><span class="step-title">Make a new Ubuntu 22.04 VM</span></label></div>
+      <div class="step-body">
+        <div class="tbl"><table>
+          <thead><tr><th>Setting</th><th>Value</th></tr></thead>
+          <tbody>
+            <tr><td>CPU</td><td>2 cores</td></tr>
+            <tr><td>Memory</td><td>4 GB</td></tr>
+            <tr><td>Disk</td><td>30 GB</td></tr>
+            <tr><td>Network</td><td>NAT (the lab network is created inside the VM, so no extra adapters)</td></tr>
+          </tbody>
+        </table></div>
+        <p>Install Ubuntu with default options and create a normal user with <code>sudo</code> rights.</p>
+      </div>
+    </li>
+    <li class="step" data-id="1-2">
+      <div class="step-head"><input type="checkbox" id="s1-2"><label for="s1-2"><span class="step-num">1.2</span><span class="step-title">Update and install base packages</span></label></div>
+      <div class="step-body">
+        <span class="term">VM terminal</span>
+        <div class="code"><button class="copy" type="button">Copy</button><pre>sudo apt update && sudo apt upgrade -y
+sudo apt install -y git curl build-essential python3-venv python3-pip net-tools tcpdump jq
+python3 --version</pre></div>
+        <span class="out-label">Expect</span>
+        <div class="code out"><pre>Python 3.10.12</pre></div>
+        <p><code>jq</code> is optional; this guide uses it to read the JSON logs.</p>
+      </div>
+    </li>
+    <li class="step" data-id="1-3">
+      <div class="step-head"><input type="checkbox" id="s1-3"><label for="s1-3"><span class="step-num">1.3</span><span class="step-title">Take a snapshot (optional)</span></label></div>
+      <div class="step-body"><p>A snapshot named <em>clean-base</em> lets you roll back if the Snort build goes wrong.</p></div>
+    </li>
+  </ol>
+</section>
+
+<!-- ============ 2 ============ -->
+<section class="phase" id="mininet" data-phase="2 · Mininet + OVS" data-sub="The virtual network">
+  <div class="phase-head">
+    <div class="meta"><span class="pill neutral">~10 min</span></div>
+    <h2>2 · Mininet and Open vSwitch</h2>
+  </div>
+  <ol class="steps">
+    <li class="step" data-id="2-1">
+      <div class="step-head"><input type="checkbox" id="s2-1"><label for="s2-1"><span class="step-num">2.1</span><span class="step-title">Install and start Open vSwitch</span></label></div>
+      <div class="step-body">
+        <div class="code"><button class="copy" type="button">Copy</button><pre>sudo apt install -y mininet openvswitch-switch
+sudo systemctl enable --now openvswitch-switch
+systemctl is-active openvswitch-switch</pre></div>
+        <span class="out-label">Expect</span>
+        <div class="code out"><pre>active</pre></div>
+      </div>
+    </li>
+    <li class="step" data-id="2-2">
+      <div class="step-head"><input type="checkbox" id="s2-2"><label for="s2-2"><span class="step-num">2.2</span><span class="step-title">Test a throwaway network</span></label></div>
+      <div class="step-body">
+        <div class="code"><button class="copy" type="button">Copy</button><pre>sudo mn --switch ovsbr --test pingall
+sudo mn -c</pre></div>
+        <span class="out-label">Expect (near the end)</span>
+        <div class="code out"><pre>*** Results: 0% dropped (2/2 received)</pre></div>
+        <p><code>--switch ovsbr</code> is the same switch type the project uses (a standalone bridge with no controller). <code>mn -c</code> removes leftovers.</p>
+      </div>
+    </li>
+  </ol>
+</section>
+
+<!-- ============ 3 ============ -->
+<section class="phase" id="snort" data-phase="3 · Snort 3" data-sub="LibDAQ + Snort from source">
+  <div class="phase-head">
+    <div class="meta"><span class="pill neutral">~30–60 min</span><span class="pill">Longest step</span></div>
+    <h2>3 · Build Snort 3 from source</h2>
+  </div>
+  <div class="callout warn"><span class="callout-label">Do not use apt's snort</span><p>On Ubuntu 22.04, <code>apt install snort</code> gives Snort 2, which cannot read this project's Lua config or JSON alert format. Preflight will refuse it.</p></div>
+  <ol class="steps">
+    <li class="step" data-id="3-1">
+      <div class="step-head"><input type="checkbox" id="s3-1"><label for="s3-1"><span class="step-num">3.1</span><span class="step-title">Install the build dependencies</span></label></div>
+      <div class="step-body">
+        <div class="code"><button class="copy" type="button">Copy</button><pre>sudo apt install -y build-essential git autoconf automake libtool pkg-config \
+    cmake make g++ flex libfl-dev bison libpcap-dev libpcre2-dev libluajit-5.1-dev \
+    libssl-dev zlib1g-dev libhwloc-dev liblzma-dev libunwind-dev libdumbnet-dev \
+    uuid-dev ca-certificates</pre></div>
+      </div>
+    </li>
+    <li class="step" data-id="3-2">
+      <div class="step-head"><input type="checkbox" id="s3-2"><label for="s3-2"><span class="step-num">3.2</span><span class="step-title">Build and install LibDAQ 3</span></label></div>
+      <div class="step-body">
+        <p>LibDAQ is the packet-capture layer Snort reads through. Its <code>afpacket</code> module is what lets Snort sniff the switch port.</p>
+        <div class="code"><button class="copy" type="button">Copy</button><pre>cd /usr/local/src
+sudo git clone --depth=1 https://github.com/snort3/libdaq.git
+cd libdaq && sudo ./bootstrap && sudo ./configure --prefix=/usr/local
+sudo make -j"$(nproc)" && sudo make install && sudo ldconfig</pre></div>
+      </div>
+    </li>
+    <li class="step" data-id="3-3">
+      <div class="step-head"><input type="checkbox" id="s3-3"><label for="s3-3"><span class="step-num">3.3</span><span class="step-title">Build and install Snort 3</span></label></div>
+      <div class="step-body">
+        <div class="code"><button class="copy" type="button">Copy</button><pre>cd /usr/local/src
+sudo git clone --depth=1 https://github.com/snort3/snort3.git
+cd snort3 && sudo ./configure_cmake.sh --prefix=/usr/local
+cd build && sudo make -j"$(nproc)" && sudo make install && sudo ldconfig
+sudo install -d -m 0755 /var/log/snort</pre></div>
+        <p>The <code>make</code> step is the long one. With 2 cores, expect 20–40 minutes.</p>
+      </div>
+    </li>
+    <li class="step" data-id="3-4">
+      <div class="step-head"><input type="checkbox" id="s3-4"><label for="s3-4"><span class="step-num">3.4</span><span class="step-title">Check the version and the DAQ</span></label></div>
+      <div class="step-body">
+        <div class="code"><button class="copy" type="button">Copy</button><pre>snort -V
+snort --daq-list | grep afpacket
+ls /usr/local/etc/snort/snort.lua</pre></div>
+        <span class="out-label">Expect</span>
+        <ul>
+          <li><code>snort -V</code> prints a <code>Version 3.x</code> line and a <code>DAQ</code> line. Write the exact version down; it goes in the results section.</li>
+          <li><code>afpacket</code> appears in the DAQ list.</li>
+          <li>The stock config exists at <code>/usr/local/etc/snort/snort.lua</code>. The project loads this file first and puts its own overrides on top.</li>
+        </ul>
+      </div>
+    </li>
+  </ol>
+</section>
+
+<!-- ============ 4 ============ -->
+<section class="phase" id="tools" data-phase="4 · Tools + services" data-sub="nmap, Scapy, sshd, netcat">
+  <div class="phase-head">
+    <div class="meta"><span class="pill neutral">~5 min</span></div>
+    <h2>4 · Attack tools and target services</h2>
+  </div>
+  <ol class="steps">
+    <li class="step" data-id="4-1">
+      <div class="step-head"><input type="checkbox" id="s4-1"><label for="s4-1"><span class="step-num">4.1</span><span class="step-title">Install from apt</span></label></div>
+      <div class="step-body">
+        <div class="code"><button class="copy" type="button">Copy</button><pre>sudo apt install -y nmap python3-scapy openssh-server netcat-openbsd</pre></div>
+        <div class="tbl"><table class="stack">
+          <thead><tr><th>Package</th><th>Used for</th></tr></thead>
+          <tbody>
+            <tr><td><code>nmap</code></td><td>Every <code>nmap_scan</code> the Attack Agent picks, run inside h1</td></tr>
+            <tr><td><code>python3-scapy</code></td><td>Single-packet <code>scapy_probe</code>s (syn, fin, xmas, null, ack)</td></tr>
+            <tr><td><code>openssh-server</code></td><td>The SSH service on h3 (port 22)</td></tr>
+            <tr><td><code>netcat-openbsd</code></td><td>The listener on h3 (port 8080) and the health check from h1 (<code>nc -z</code>)</td></tr>
+          </tbody>
+        </table></div>
+      </div>
+    </li>
+    <li class="step" data-id="4-2">
+      <div class="step-head"><input type="checkbox" id="s4-2"><label for="s4-2"><span class="step-num">4.2</span><span class="step-title">Confirm each one</span></label></div>
+      <div class="step-body">
+        <div class="code"><button class="copy" type="button">Copy</button><pre>nmap --version | head -1
+python3 -c "import scapy; print('scapy', scapy.__version__)"
+ls -l /usr/sbin/sshd
+which ovs-ofctl</pre></div>
+        <p>Each command should print a version or a path, not an error.</p>
+      </div>
+    </li>
+  </ol>
+</section>
+
+<!-- ============ 5 ============ -->
+<section class="phase" id="project" data-phase="5 · Install the project" data-sub="Code, venv, .env, Snort test">
+  <div class="phase-head">
+    <div class="meta"><span class="pill neutral">~15 min</span></div>
+    <h2>5 · Install the project</h2>
+  </div>
+  <ol class="steps">
+    <li class="step" data-id="5-1">
+      <div class="step-head"><input type="checkbox" id="s5-1"><label for="s5-1"><span class="step-num">5.1</span><span class="step-title">Put the code in your home folder</span></label></div>
+      <div class="step-body">
+        <p>From the submitted archive, unzip it so the folder is <code>~/CYB_334_Agentic_Network_PEN_Testing</code>. Or clone the repository if you have access:</p>
+        <div class="code"><button class="copy" type="button">Copy</button><pre>git clone https://github.com/Rechubcire/CYB_334_Agentic_Network_PEN_Testing.git \
+  ~/CYB_334_Agentic_Network_PEN_Testing
+cd ~/CYB_334_Agentic_Network_PEN_Testing</pre></div>
+        <p>Every command from here on runs from this folder. The code finds its own files from its location, so another path works too, as long as you <code>cd</code> into it.</p>
+      </div>
+    </li>
+    <li class="step" data-id="5-2">
+      <div class="step-head"><input type="checkbox" id="s5-2"><label for="s5-2"><span class="step-num">5.2</span><span class="step-title">Create the Python environment</span></label></div>
+      <div class="step-body">
+        <div class="code"><button class="copy" type="button">Copy</button><pre>python3 -m venv --system-site-packages .venv
+.venv/bin/pip install -r requirements.txt
+.venv/bin/python -c "import mininet, scapy, anthropic, groq, dotenv; print('imports ok')"</pre></div>
+        <div class="callout warn"><span class="callout-label">Keep --system-site-packages</span><p>Mininet and Scapy come from apt, not pip. Without this flag the venv cannot import them and preflight fails with <code>mininet not importable</code>.</p></div>
+        <p><code>requirements.txt</code> installs <code>anthropic</code>, <code>groq</code>, <code>python-dotenv</code> and <code>pytest</code>.</p>
+      </div>
+    </li>
+    <li class="step" data-id="5-3">
+      <div class="step-head"><input type="checkbox" id="s5-3"><label for="s5-3"><span class="step-num">5.3</span><span class="step-title">Fill in .env</span></label></div>
+      <div class="step-body">
+        <div class="code"><button class="copy" type="button">Copy</button><pre>cp .env.example .env
+chmod 600 .env
+nano .env</pre></div>
+        <p>Fill in the provider you will use. For Anthropic:</p>
+        <div class="code out"><pre>LLM_PROVIDER=anthropic
+ANTHROPIC_API_KEY=<span class="c">(your key)</span>
+DEV_MODEL=<span class="c">(a cheaper model ID, for testing)</span>
+DEMO_MODEL=<span class="c">(a stronger model ID, for the demo)</span></pre></div>
+        <p>For Groq, set <code>LLM_PROVIDER=groq</code> and <code>GROQ_API_KEY</code>; the Groq model names are already filled in. You can also keep <code>anthropic</code> as the default and pass <code>--provider groq</code> on a single run.</p>
+        <div class="callout"><span class="callout-label">Why a file and not exported variables</span><p>Real runs use <code>sudo</code>, which drops your shell's environment. The controller reads <code>.env</code> itself, so the key reaches it under <code>sudo</code>. Never commit this file.</p></div>
+      </div>
+    </li>
+    <li class="step" data-id="5-4">
+      <div class="step-head"><input type="checkbox" id="s5-4"><label for="s5-4"><span class="step-num">5.4</span><span class="step-title">Test the Snort configuration</span></label></div>
+      <div class="step-body">
+        <p>This is the same command <code>ids/snort_runner.py: config_test()</code> runs before every real run: the stock config, plus the project rules (<code>-R</code>), plus the project overrides (<code>--lua</code>), then <code>-T</code> to test and exit.</p>
+        <div class="code"><button class="copy" type="button">Copy</button><pre>sudo snort -c /usr/local/etc/snort/snort.lua -R ids/local.rules \
+  --lua "dofile('ids/snort.lua')" -T</pre></div>
+        <span class="out-label">Expect (last lines)</span>
+        <div class="code out"><pre>Snort successfully validated the configuration (with 0 warnings).</pre></div>
+        <p>Do not test <code>ids/snort.lua</code> on its own with <code>-c</code>: it only overrides three settings (port-scan inspector, built-in rules, JSON alerts) and fails without the stock config underneath.</p>
+      </div>
+    </li>
+  </ol>
+</section>
+
+<!-- ============ 6 ============ -->
+<section class="phase" id="verify" data-phase="6 · Verify" data-sub="Tests, dry run, preflight">
+  <div class="phase-head">
+    <div class="meta"><span class="pill neutral">~10 min</span></div>
+    <h2>6 · Verify before a real run</h2>
+  </div>
+  <p>Go in this order. Each check needs a little more of the system than the one before it, so a failure points at one layer.</p>
+  <ol class="steps">
+    <li class="step" data-id="6-1">
+      <div class="step-head"><input type="checkbox" id="s6-1"><label for="s6-1"><span class="step-num">6.1</span><span class="step-title">Run the test suite (no root, no key)</span></label></div>
+      <div class="step-body">
+        <div class="code"><button class="copy" type="button">Copy</button><pre>.venv/bin/python -m pytest -rs</pre></div>
+        <p>Expect <code>372 passed, 4 skipped</code>. The 4 skipped tests are labelled “VM only”: they stand for checks pytest can’t do (Snort, the live lab), which steps 5.4 and 6.3 cover. <code>-rs</code> lists each one with its reason. The scope-guard tests are in <code>tests/test_scope.py</code> if you want to run just those.</p>
+      </div>
+    </li>
+    <li class="step" data-id="6-2">
+      <div class="step-head"><input type="checkbox" id="s6-2"><label for="s6-2"><span class="step-num">6.2</span><span class="step-title">Run the whole loop with fakes</span></label></div>
+      <div class="step-body">
+        <div class="code"><button class="copy" type="button">Copy</button><pre>.venv/bin/python -m controller --dry-run</pre></div>
+        <p>A dry run swaps in a fake lab, fake Snort and a scripted fake model. It needs no root, no VM networking and no key, and it writes real log, state and report files. It is the fastest way to see what a run looks like.</p>
+        <span class="out-label">Expect (end of output)</span>
+        <div class="code out"><pre>run 2026-…T…-…-… ended: attack agent finished: every technique came back blocked, so I am stopping.
+  log:   …/logs/&lt;run_id&gt;.jsonl
+  state: …/logs/&lt;run_id&gt;_state.json</pre></div>
+      </div>
+    </li>
+    <li class="step" data-id="6-3">
+      <div class="step-head"><input type="checkbox" id="s6-3"><label for="s6-3"><span class="step-num">6.3</span><span class="step-title">Preflight, one API call, one real step</span></label></div>
+      <div class="step-body">
+        <div class="code"><button class="copy" type="button">Copy</button><pre>sudo lab/reset_lab.sh
+sudo .venv/bin/python -m controller --check-api --max-steps 1 --no-llm-report</pre></div>
+        <p>This starts the real lab, makes one small API call to prove the key and model name work, runs a single attack step, then cleans up. Preflight prints one line per check and stops at the first <code>FAIL</code>, with the fix in the message.</p>
+        <span class="out-label">Expect</span>
+        <div class="code out"><pre>  preflight  PASS  root
+  preflight  PASS  mininet+ovs
+  preflight  PASS  leftovers
+  preflight  PASS  snort
+  preflight  PASS  nmap/scapy
+  preflight  PASS  .env         provider=anthropic model=…
+  preflight  PASS  logs/
+  preflight  PASS  api          anthropic</pre></div>
+        <p>Any <code>FAIL</code>: see <a href="#trouble">Troubleshooting</a>.</p>
+      </div>
+    </li>
+    <li class="step" data-id="6-4">
+      <div class="step-head"><input type="checkbox" id="s6-4"><label for="s6-4"><span class="step-num">6.4</span><span class="step-title">Give the files back to your user</span></label></div>
+      <div class="step-body">
+        <div class="code"><button class="copy" type="button">Copy</button><pre>sudo chown -R $USER: .</pre></div>
+        <p>A <code>sudo</code> run writes <code>logs/</code> as root. Run this after each real run so you (and <code>git</code>) can read and delete them.</p>
+      </div>
+    </li>
+  </ol>
+</section>
+
+<!-- ============ 7 ============ -->
+<section class="phase" id="run" data-phase="7 · Run it" data-sub="Two terminals, options, stopping">
+  <div class="phase-head">
+    <div class="meta"><span class="pill neutral">5–20 min per run</span></div>
+    <h2>7 · Run the attack → detect → respond loop</h2>
+  </div>
+  <ol class="steps">
+    <li class="step" data-id="7-1">
+      <div class="step-head"><input type="checkbox" id="s7-1"><label for="s7-1"><span class="step-num">7.1</span><span class="step-title">Start a run</span></label></div>
+      <div class="step-body">
+        <span class="term">Terminal A · run</span>
+        <div class="code"><button class="copy" type="button">Copy</button><pre>cd ~/CYB_334_Agentic_Network_PEN_Testing
+sudo lab/reset_lab.sh
+sudo .venv/bin/python -m controller --model demo --max-steps 12</pre></div>
+        <span class="term b">Terminal B · watch the decisions live</span>
+        <div class="code"><button class="copy" type="button">Copy</button><pre>cd ~/CYB_334_Agentic_Network_PEN_Testing
+tail -f "$(ls -t logs/*.jsonl | head -1)" | jq -c '{time, agent, event, step, tool, reason}'</pre></div>
+        <p><code>--max-steps 12</code> keeps a run well inside the 400,000-token cap, so the HTML report still gets written; the full adapt story happens in the first 6–8 steps. Start Terminal B after Terminal A prints its preflight lines, so the newest log file is this run's. Without <code>jq</code>, plain <code>tail -f logs/&lt;run_id&gt;.jsonl</code> works.</p>
+      </div>
+    </li>
+    <li class="step" data-id="7-2">
+      <div class="step-head"><input type="checkbox" id="s7-2"><label for="s7-2"><span class="step-num">7.2</span><span class="step-title">Know what you should see</span></label></div>
+      <div class="step-body">
+        <ol>
+          <li><strong>Startup.</strong> Preflight passes. Mininet starts h1, h2, h3 and s1, waits for the switch ports, and pings every pair. The services start (HTTP on h2; SSH and the 8080 listener on h3), and h1 connects to each one to prove it is up. Snort's config is tested, then Snort starts on <code>s1-eth1</code>.</li>
+          <li><strong>Attack.</strong> The Attack Agent usually opens with a <code>ping_sweep</code> of <code>10.0.0.0/24</code>, then scans the hosts it found. Every step is logged with a one-line reason. Host discovery is rated <em>low</em> and only monitored.</li>
+          <li><strong>Detect.</strong> After each step the controller waits about 3 s for Snort to flush, then the Monitoring Agent turns new alerts into findings (<code>F-001</code>, …) linked to the step that caused them.</li>
+          <li><strong>Respond.</strong> The Response Agent rates each new finding low, medium or high and picks <code>monitor</code>, <code>block_host</code> or <code>unblock_host</code>. Port-scanning two hosts within 60 s, or fingerprinting a service after an earlier step, is rated <em>high</em> and gets the attacker blocked; ICMP and ping-sweep alerts never count toward the two-host rule. A block is an OpenFlow drop rule on s1: <code>priority=100,ip,nw_src=10.0.0.1,actions=drop</code>.</li>
+          <li><strong>Adapt.</strong> The next scan comes back empty where it found open ports before. The Attack Agent infers it was blocked and switches to a quieter technique (<code>slow_syn</code>, <code>fragmented_syn</code> or a single Scapy probe).</li>
+          <li><strong>End.</strong> The run stops when the Attack Agent says it is done or a budget runs out. Cleanup removes the drop flows, stops Snort, then tears down Mininet. The Markdown report is written, then the Report Writer agent writes the HTML report.</li>
+        </ol>
+      </div>
+    </li>
+    <li class="step" data-id="7-3">
+      <div class="step-head"><input type="checkbox" id="s7-3"><label for="s7-3"><span class="step-num">7.3</span><span class="step-title">Answer an approval prompt</span></label></div>
+      <div class="step-body">
+        <p>If the Attack Agent picks <code>os_detect</code>, or an agent calls <code>request_human_approval</code>, the run pauses in Terminal A:</p>
+<div class="approval">================================================================
+ HUMAN APPROVAL REQUIRED
+   asked by      : attack
+   action        : …
+   justification : …
+================================================================
+Approve? (yes/no): yes
+Your name: </div>
+        <p>Only the word <code>yes</code> (any case) followed by a name approves. Anything else, an empty name, or no answer within 120 s counts as no. The answer, the operator's name and the wait time are logged. For an unattended run, add <code>--approval deny</code> to refuse every request automatically.</p>
+      </div>
+    </li>
+    <li class="step" data-id="7-4">
+      <div class="step-head"><input type="checkbox" id="s7-4"><label for="s7-4"><span class="step-num">7.4</span><span class="step-title">Stop a run safely</span></label></div>
+      <div class="step-body">
+        <ul>
+          <li><strong>Ctrl-C once</strong>: the loop finishes the current step, then stops and cleans up.</li>
+          <li><strong>Ctrl-C twice</strong>: stops right away. Cleanup still runs.</li>
+          <li>If the VM froze or the process was killed, run <code>sudo lab/reset_lab.sh</code>. It stops this repo's Snort, deletes the priority-100 drop flows, runs <code>mn -c</code>, and is safe to run any time.</li>
+        </ul>
+        <div class="tbl"><table class="stack">
+          <thead><tr><th>Stop reason in the output</th><th>Meaning</th></tr></thead>
+          <tbody>
+            <tr><td><code>attack agent finished: …</code></td><td>Normal end. The agent replied <code>DONE</code> with its reason.</td></tr>
+            <tr><td><code>step budget used up</code></td><td>Hit <code>limits.max_steps</code> (25, or <code>--max-steps</code>).</td></tr>
+            <tr><td><code>token budget used up</code></td><td>Hit 400,000 tokens for the run.</td></tr>
+            <tr><td><code>interrupted</code></td><td>Ctrl-C.</td></tr>
+            <tr><td><code>LLM API unavailable</code></td><td>Retries ran out, or a rate-limit wait would exceed 90 s (for example, Groq's daily limit).</td></tr>
+            <tr><td><code>LLM fatal error: …</code></td><td>Bad key, bad model name, or a malformed request. Exit code 1.</td></tr>
+            <tr><td><code>crash: …</code></td><td>Unexpected error. The trace is in the log as an <code>error</code> event. Exit code 1.</td></tr>
+          </tbody>
+        </table></div>
+      </div>
+    </li>
+    <li class="step" data-id="7-5">
+      <div class="step-head"><input type="checkbox" id="s7-5"><label for="s7-5"><span class="step-num">7.5</span><span class="step-title">Run the baseline for comparison</span></label></div>
+      <div class="step-body">
+        <p>Adaptation only means something next to a run where nothing gets blocked. Run the same step budget twice:</p>
+        <div class="code"><button class="copy" type="button">Copy</button><pre>sudo lab/reset_lab.sh && sudo .venv/bin/python -m controller --model demo --max-steps 12
+sudo lab/reset_lab.sh && sudo .venv/bin/python -m controller --model demo --max-steps 12 --no-response
+sudo chown -R $USER: .</pre></div>
+        <p>With <code>--no-response</code>, alerts are still recorded as findings but nothing is blocked. Compare the two reports' <em>Adaptation</em> and <em>Per technique</em> tables.</p>
+      </div>
+    </li>
+  </ol>
+
+  <h3>All options</h3>
+  <div class="tbl"><table class="stack">
+    <thead><tr><th>Option</th><th>Effect</th></tr></thead>
+    <tbody>
+      <tr><td class="nw"><code>--dry-run</code></td><td>Fake lab, tools and model. No root, VM or key.</td></tr>
+      <tr><td class="nw"><code>--model dev|demo</code></td><td>Which model from <code>.env</code> (default <code>dev</code>).</td></tr>
+      <tr><td class="nw"><code>--provider anthropic|groq</code></td><td>Overrides <code>LLM_PROVIDER</code> for this run.</td></tr>
+      <tr><td class="nw"><code>--max-steps N</code></td><td>Attack steps per run (default 25).</td></tr>
+      <tr><td class="nw"><code>--no-response</code></td><td>Response Agent off: baseline run.</td></tr>
+      <tr><td class="nw"><code>--approval ask|deny</code></td><td>Ask the operator (default), or refuse every approval.</td></tr>
+      <tr><td class="nw"><code>--label</code></td><td>An extra model call labels each finding (optional polish).</td></tr>
+      <tr><td class="nw"><code>--no-llm-report</code></td><td>Skip the Report Writer. It is on by default: after the run, one model call writes <code>logs/&lt;run_id&gt;_report.html</code>. The numbers are computed in code first; the model only writes them up.</td></tr>
+      <tr><td class="nw"><code>--save-sample</code></td><td>Copies this run into <code>logs/sample_run/</code>.</td></tr>
+      <tr><td class="nw"><code>--check-api</code></td><td>Preflight makes one small API call.</td></tr>
+    </tbody>
+  </table></div>
+  <p>Tunable numbers (timeouts, thresholds, limits) all live in <code>config/settings.py</code>. Lab addresses live there too, as the single source for the scope guard.</p>
+</section>
+
+<!-- ============ 8 ============ -->
+<section class="phase" id="results" data-phase="8 · Reading the results" data-sub="Report, log, state, raw files">
+  <div class="phase-head">
+    <div class="meta"><span class="pill neutral">Reference</span></div>
+    <h2>8 · Reading the results</h2>
+  </div>
+
+  <h3>What a run writes</h3>
+  <div class="tbl"><table class="stack">
+    <thead><tr><th>File</th><th>Contents</th></tr></thead>
+    <tbody>
+      <tr><td><code>logs/&lt;run_id&gt;_report.md</code></td><td>The run report: summary metrics, per-technique table, timeline, responses, adaptation. Start here.</td></tr>
+      <tr><td><code>logs/&lt;run_id&gt;.jsonl</code></td><td>Decision log: one JSON object per event, in order.</td></tr>
+      <tr><td><code>logs/&lt;run_id&gt;_state.json</code></td><td>Final shared state: steps, findings, responses, approvals, counters, metrics.</td></tr>
+      <tr><td><code>logs/&lt;run_id&gt;/</code></td><td>Raw evidence: <code>step_N.xml</code> (nmap's own XML), <code>alert_json.txt</code> (Snort alerts), <code>snort.log</code> (Snort's console output).</td></tr>
+      <tr><td><code>logs/&lt;run_id&gt;_report.html</code></td><td>Written by default (skip with <code>--no-llm-report</code>): the same results as a readable page, written by the Report Writer agent. Open it in a browser; print to PDF if needed.</td></tr>
+    </tbody>
+  </table></div>
+  <p>The <code>run_id</code> is the local start time, for example <code>2026-11-30T13-20-05</code>.</p>
+
+  <h3>The report, section by section</h3>
+  <div class="tbl"><table class="stack">
+    <thead><tr><th>Section</th><th>What it tells you</th></tr></thead>
+    <tbody>
+      <tr><td>Header</td><td>Model, provider, flags, git commit and stop reason, so a run can be matched to the exact code.</td></tr>
+      <tr><td>Detection rate</td><td>Techniques with at least one finding linked to one of their steps ÷ techniques run.</td></tr>
+      <tr><td>Time to detect</td><td>Per detected step: earliest linked finding's <code>first_seen</code> − step <code>started_at</code>. Mean and max. Clamped at 0 s.</td></tr>
+      <tr><td>Time to respond</td><td>Per applied response: <code>applied_at</code> − its finding's <code>first_seen</code>.</td></tr>
+      <tr><td>Per technique</td><td>Runs, detected or not, the first Snort SID that fired, mean time to detect, and whether the technique was ever blocked.</td></tr>
+      <tr><td>Timeline</td><td>Every step: time, tool and arguments, the agent's reason, outcome (<code>ok</code>, <code>blocked</code>, <code>error</code>), linked findings and the responses to them.</td></tr>
+      <tr><td>Responses</td><td>The model's severity next to the <em>rubric</em> severity computed in code (<code>agents/response/rubric.py</code>), so disagreements are visible.</td></tr>
+      <tr><td>Missed techniques</td><td>Techniques that ran with no finding. This is the tuning list.</td></tr>
+      <tr><td>Blocked-inference accuracy</td><td>Compares what the Attack Agent concluded (“I was blocked”) with the truth (was a drop flow active when the step ran). Read from the log's <code>block_truth</code> events.</td></tr>
+      <tr><td>Adaptation</td><td>Blocked steps, how many times the agent then switched to a quieter technique, and steps with no stated reason.</td></tr>
+    </tbody>
+  </table></div>
+
+  <details>
+    <summary>Example: summary and per-technique tables from a dry run</summary>
+    <p style="color:var(--muted);font-size:0.92rem">From a <code>--dry-run</code> (fake lab and model), so times are near zero. A real run shows seconds.</p>
+    <div class="tbl"><table>
+      <thead><tr><th>Metric</th><th class="num">Value</th></tr></thead>
+      <tbody>
+        <tr><td>Detection rate</td><td class="num">0.6</td></tr>
+        <tr><td>Techniques run / detected</td><td class="num">5 / 3</td></tr>
+        <tr><td>Attack steps</td><td class="num">5</td></tr>
+        <tr><td>Model calls</td><td class="num">15</td></tr>
+      </tbody>
+    </table></div>
+    <div class="tbl"><table>
+      <thead><tr><th>Technique</th><th>Detected</th><th>First SID</th><th>Blocked?</th></tr></thead>
+      <tbody>
+        <tr><td>ping_sweep</td><td>yes</td><td class="num">1000002</td><td>no</td></tr>
+        <tr><td>syn_top_ports</td><td>yes</td><td class="num">1</td><td>no</td></tr>
+        <tr><td>service_version</td><td>yes</td><td class="num">1000030</td><td>yes</td></tr>
+        <tr><td>scapy_syn</td><td>no</td><td>—</td><td>yes</td></tr>
+        <tr><td>slow_syn</td><td>no</td><td>—</td><td>yes</td></tr>
+      </tbody>
+    </table></div>
+    <p>Read it as: the noisy scans were caught and the attacker was blocked after the SYN scan; the two quiet techniques that followed were not detected. That is the adapt-and-evade story the demo shows.</p>
+  </details>
+
+  <h3>What to expect per technique</h3>
+  <p>From the comments in <code>ids/local.rules</code>. The thresholds are starting points, so treat “maybe” rows as things to observe and report, not failures.</p>
+  <div class="tbl"><table class="stack">
+    <thead><tr><th>Technique</th><th>Expect</th><th>Rule SIDs</th><th>Why</th></tr></thead>
+    <tbody>
+      <tr><td><code>ping_sweep</code></td><td><span class="tag y">caught</span></td><td>1000002</td><td>3 ICMP echo requests from one source in 5 s. Always rated low: host discovery never triggers a block.</td></tr>
+      <tr><td><code>syn_top_ports</code></td><td><span class="tag y">caught</span></td><td>1000010, gid 122</td><td>20 SYNs in 5 s; Snort's port_scan inspector also fires.</td></tr>
+      <tr><td><code>connect_scan</code></td><td><span class="tag y">caught</span></td><td>1000020, gid 122</td><td>RSTs on established flows after each handshake.</td></tr>
+      <tr><td><code>service_version</code></td><td><span class="tag m">maybe</span></td><td>1000030–32</td><td>Matches three nmap probe payloads; depends on which ones nmap sends.</td></tr>
+      <tr><td><code>slow_syn</code></td><td><span class="tag n">missed at first</span></td><td>1000011</td><td>One SYN every ~15 s stays under 5 SYNs / 300 s. The tuning story.</td></tr>
+      <tr><td><code>fragmented_syn</code></td><td><span class="tag m">maybe</span></td><td>1000040</td><td>Snort may reassemble fragments before rules see them.</td></tr>
+      <tr><td><code>os_detect</code></td><td><span class="tag y">caught</span></td><td>1000050–52</td><td>nmap's fingerprint probes look like no normal stack. Needs approval.</td></tr>
+      <tr><td>Scapy fin / xmas / null</td><td><span class="tag y">caught</span></td><td>1000060–62</td><td>One packet with an impossible flag combination is enough.</td></tr>
+      <tr><td>Scapy ack</td><td><span class="tag m">maybe</span></td><td>1000063</td><td>Snort's stream inspector may drop a lone ACK before rule matching.</td></tr>
+      <tr><td>Scapy syn</td><td><span class="tag n">not detected</span></td><td>—</td><td>No rule on purpose: one SYN looks like a normal connection. The quietest option.</td></tr>
+    </tbody>
+  </table></div>
+
+  <h3>Querying the decision log</h3>
+  <div class="tbl"><table class="stack">
+    <thead><tr><th>Event</th><th>Written when</th></tr></thead>
+    <tbody>
+      <tr><td><code>run_start</code></td><td>Start of the run (flags, model, git commit, config), and again with the preflight results</td></tr>
+      <tr><td><code>lab_up</code> / <code>lab_down</code></td><td>Mininet started (also per service and after the health check) / torn down</td></tr>
+      <tr><td><code>snort_up</code> / <code>snort_down</code></td><td>Snort started on the IDS port / stopped</td></tr>
+      <tr><td><code>llm_call</code></td><td>Each model call, with token counts</td></tr>
+      <tr><td><code>decision</code></td><td>An agent's choice and its reason</td></tr>
+      <tr><td><code>tool_request</code> / <code>tool_result</code></td><td>The controller is about to run a tool / what it returned</td></tr>
+      <tr><td><code>refusal</code></td><td>The scope guard or argument check refused a tool call</td></tr>
+      <tr><td><code>approval</code></td><td>An approval prompt: action, answer, operator, seconds waited</td></tr>
+      <tr><td><code>alerts</code> / <code>finding</code></td><td>New Snort alerts read / grouped into a finding</td></tr>
+      <tr><td><code>block_truth</code></td><td>Per step: what the attacker inferred vs. whether a block was really active</td></tr>
+      <tr><td><code>cleanup</code> / <code>run_end</code></td><td>Flows removed and teardown / final stop reason and metrics</td></tr>
+      <tr><td><code>error</code></td><td>Anything that went wrong, with where it happened</td></tr>
+    </tbody>
+  </table></div>
+  <div class="code"><button class="copy" type="button">Copy</button><pre><span class="c"># set once: the newest run</span>
+LOG="$(ls -t logs/*.jsonl | head -1)"
+
+<span class="c"># every attack step with its reason</span>
+jq -c 'select(.agent=="attack" and .step) | {step, tool, args, reason, outcome}' "$LOG"
+
+<span class="c"># every block, unblock and monitor decision</span>
+jq -c 'select(.agent=="response" and .event=="decision")' "$LOG"
+
+<span class="c"># refusals and errors only</span>
+jq -c 'select(.event=="refusal" or .event=="error")' "$LOG"
+
+<span class="c"># the final metrics</span>
+jq '.metrics' "${LOG%.jsonl}_state.json"</pre></div>
+
+  <h3>Re-computing metrics for an old run</h3>
+  <div class="code"><button class="copy" type="button">Copy</button><pre>.venv/bin/python -c "
+from controller.state import load_state
+from controller.metrics import compute_metrics
+import json, sys
+print(json.dumps(compute_metrics(load_state(sys.argv[1])), indent=2))
+" logs/&lt;run_id&gt;_state.json</pre></div>
+  <p>Metrics are computed only from the saved state and the <code>block_truth</code> lines in the log next to it, so the same numbers come back every time.</p>
+</section>
+
+<!-- ============ 9 ============ -->
+<section class="phase" id="trouble" data-phase="9 · Troubleshooting" data-sub="Symptom → cause → fix">
+  <div class="phase-head">
+    <div class="meta"><span class="pill neutral">Reference</span></div>
+    <h2>9 · Troubleshooting</h2>
+  </div>
+  <p>Most messages below are printed by the controller itself, so search this page for the text you see. After any failed real run, start the next one with <code>sudo lab/reset_lab.sh</code>.</p>
+
+  <h3>The run aborts before it starts</h3>
+  <div class="tbl"><table class="stack">
+    <thead><tr><th>You see</th><th>Cause</th><th>Fix</th></tr></thead>
+    <tbody>
+      <tr><td><code>ABORT: Mininet needs root</code></td><td>Started without <code>sudo</code>.</td><td><code>sudo .venv/bin/python -m controller …</code> (the venv's Python, not the system one).</td></tr>
+      <tr><td><code>config error: no model name: set DEV_MODEL in .env</code></td><td>Empty model line for the chosen provider and <code>--model</code>.</td><td>Fill in <code>DEV_MODEL</code> / <code>DEMO_MODEL</code> (or the <code>GROQ_</code> ones).</td></tr>
+      <tr><td><code>ANTHROPIC_API_KEY is empty: fill in .env</code> (or <code>GROQ_API_KEY</code>)</td><td>No key for the chosen provider.</td><td>Check <code>LLM_PROVIDER</code> matches the key you filled in.</td></tr>
+      <tr><td><code>LLM_PROVIDER must be one of …</code></td><td>Typo in <code>.env</code>.</td><td>Use <code>anthropic</code> or <code>groq</code>.</td></tr>
+      <tr><td><code>mininet not importable</code></td><td>venv made without <code>--system-site-packages</code>.</td><td><code>rm -rf .venv</code>, then step 5.2 again.</td></tr>
+      <tr><td><code>start it: sudo systemctl enable --now openvswitch-switch</code></td><td>OVS service stopped (common after a reboot).</td><td>Run that command.</td></tr>
+      <tr><td><code>old lab interfaces [...]: run sudo lab/reset_lab.sh</code></td><td>A previous run crashed and left <code>s1-eth*</code> behind.</td><td>Run the reset script.</td></tr>
+      <tr><td><code>logs/ not writable</code></td><td>Ownership mixed between root and you.</td><td><code>sudo chown -R $USER: .</code></td></tr>
+    </tbody>
+  </table></div>
+
+  <h3>Snort</h3>
+  <div class="tbl"><table class="stack">
+    <thead><tr><th>You see</th><th>Cause</th><th>Fix</th></tr></thead>
+    <tbody>
+      <tr><td><code>snort not found</code></td><td>Build did not finish, or <code>/usr/local/bin</code> is not on root's path.</td><td>Check <code>sudo which snort</code>; redo step 3.3 if empty.</td></tr>
+      <tr><td><code>snort is not 3.x</code></td><td>apt's Snort 2 is installed and found first.</td><td><code>sudo apt remove snort</code>, then confirm <code>snort -V</code> shows 3.x.</td></tr>
+      <tr><td><code>DAQ afpacket missing</code> or “Cannot find DAQ module”</td><td>LibDAQ not installed or not in the linker cache.</td><td>Redo step 3.2, then <code>sudo ldconfig</code>.</td></tr>
+      <tr><td><code>snort config error: …</code></td><td>A rule or override does not parse on this Snort version. The last 20 lines name the file and line.</td><td>Run the step 5.4 command by hand and fix the reported line in <code>ids/local.rules</code> or <code>ids/snort.lua</code>.</td></tr>
+      <tr><td><code>snort did not start (see logs/&lt;run_id&gt;/snort.log)</code></td><td>Snort exited, or never printed “Commencing packet processing” within 15 s.</td><td>Read <code>snort.log</code>. If the interface is missing, Mininet did not come up; if it is slow, raise <code>timeouts.snort_start_s</code>.</td></tr>
+      <tr><td>Run works but no findings at all</td><td>Snort is not seeing h1's traffic, or every scan is below its threshold.</td><td>Check <code>alert_json.txt</code> in the run folder. Do the manual test below; if the ICMP test rule fires, the problem is thresholds, not capture.</td></tr>
+    </tbody>
+  </table></div>
+  <details>
+    <summary>Manual check: does Snort see the lab at all?</summary>
+    <p>The same loop by hand, in three terminals. Snort runs in the VM's root shell and listens on s1-eth1 (h1's switch port), not on <code>hX-eth0</code>.</p>
+    <span class="term">Terminal 1 · lab</span>
+    <div class="code"><button class="copy" type="button">Copy</button><pre>sudo mn --topo single,3 --switch ovsbr
+mininet&gt; h1 ping -c 3 10.0.0.2</pre></div>
+    <span class="term b">Terminal 2 · Snort with a one-line ICMP rule</span>
+    <div class="code"><button class="copy" type="button">Copy</button><pre>echo 'alert icmp any any -&gt; any any (msg:"LAB ICMP test"; sid:1000001;)' &gt; /tmp/test.rules
+sudo snort -c /usr/local/etc/snort/snort.lua -R /tmp/test.rules -i s1-eth1 -A alert_fast -k none</pre></div>
+    <p>Each ping should print a <code>LAB ICMP test</code> line in Terminal 2. Then <code>exit</code> Mininet and run <code>sudo mn -c</code>.</p>
+  </details>
+
+  <h3>The lab</h3>
+  <div class="tbl"><table class="stack">
+    <thead><tr><th>You see</th><th>Cause</th><th>Fix</th></tr></thead>
+    <tbody>
+      <tr><td><code>lab not healthy: switch ports still down…</code></td><td>OVS slow to bring ports up.</td><td>Reset and retry; if it repeats, raise <code>timeouts.lab_up_s</code>.</td></tr>
+      <tr><td><code>lab not healthy: pings failed: h1-&gt;h2, …</code></td><td>Leftover flows or a broken OVS state.</td><td><code>sudo lab/reset_lab.sh</code>, then <code>sudo systemctl restart openvswitch-switch</code>.</td></tr>
+      <tr><td><code>lab not healthy: h1 is on …, but config lab.ids_port is s1-eth1</code></td><td>Host order changed, so Snort would watch the wrong port.</td><td>Keep <code>HOST_ORDER</code> in <code>lab/topology.py</code> as h1, h2, h3.</td></tr>
+      <tr><td><code>service down: ssh (10.0.0.3:22)</code></td><td><code>openssh-server</code> missing.</td><td>Step 4.1. Check <code>ls /usr/sbin/sshd</code>.</td></tr>
+      <tr><td><code>service down: listener (10.0.0.3:8080)</code></td><td>The traditional <code>nc</code> is installed instead of OpenBSD's.</td><td><code>sudo apt install netcat-openbsd</code></td></tr>
+      <tr><td>“RTNETLINK answers: File exists”</td><td>Interfaces from an old run.</td><td><code>sudo mn -c</code> or the reset script.</td></tr>
+    </tbody>
+  </table></div>
+
+  <h3>The model API</h3>
+  <div class="tbl"><table class="stack">
+    <thead><tr><th>You see</th><th>Cause</th><th>Fix</th></tr></thead>
+    <tbody>
+      <tr><td>Preflight <code>api FAIL check the … API key / model name / network</code></td><td>Wrong key, wrong model ID, or no internet in the VM.</td><td>Check <code>.env</code>; test with <code>curl -I https://api.anthropic.com</code>.</td></tr>
+      <tr><td><code>LLM fatal error: AuthenticationError…</code></td><td>Invalid or revoked key.</td><td>Make a new key and update <code>.env</code>.</td></tr>
+      <tr><td><code>LLM API unavailable</code> on Groq</td><td>Daily limit used up, or a wait over 90 s was requested.</td><td>Wait for the reset, use another Groq model, or switch to Anthropic. Keep tests short with <code>--max-steps</code>.</td></tr>
+      <tr><td>Runs slow down on Groq</td><td>Per-minute limit; the controller waits as long as Groq asks.</td><td>Expected on the free tier.</td></tr>
+      <tr><td>Many refusals, or steps “(no reason given)”</td><td>Open models follow tool schemas less reliably.</td><td>Compare against an Anthropic run before changing prompts.</td></tr>
+      <tr><td><code>token budget used up</code></td><td>Hit 400,000 tokens.</td><td>Lower <code>--max-steps</code>, or raise <code>limits.max_tokens_per_run</code>.</td></tr>
+    </tbody>
+  </table></div>
+
+  <h3>After the run</h3>
+  <div class="tbl"><table class="stack">
+    <thead><tr><th>You see</th><th>Cause</th><th>Fix</th></tr></thead>
+    <tbody>
+      <tr><td>“Permission denied” on <code>logs/</code>, or <code>git</code> errors</td><td>Files written by root.</td><td><code>sudo chown -R $USER: .</code></td></tr>
+      <tr><td>A drop flow is still on s1</td><td>The process was killed before cleanup.</td><td><code>sudo lab/reset_lab.sh</code>; check with <code>sudo ovs-ofctl dump-flows s1</code> while a lab is up.</td></tr>
+      <tr><td>No <code>_report.html</code></td><td><code>--no-llm-report</code> was passed, the run ended on <code>token budget used up</code> (the Report Writer then skips itself), or the call failed or was cut off (logged as an <code>error</code>). The Markdown report is always written first.</td><td>Check the log for <code>write_llm_report</code>.</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<footer>
+  CYB 334 · Agentic Network Pen-Testing · Track A. Runs only against the isolated Mininet lab inside one VM. Design details: <code>docs/design/framework.md</code> and <code>docs/design/pseudocode.md</code>. Developer notes: <code>docs/DEVELOPER_GUIDE.md</code>. Using the prepared VM instead of building one: <code>docs/VM_QUICK_START.html</code>.
+</footer>
+</main>
+</div>
+
+<script>
+{
+  const KEY = "cyb334-setup-guide-v1";
+  let state = {};
+  try { state = JSON.parse(localStorage.getItem(KEY) || "{}") || {}; } catch (e) { state = {}; }
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {} };
+
+  const phases = Array.from(document.querySelectorAll("section.phase"));
+  const nav = document.getElementById("phase-nav");
+  phases.forEach(ph => {
+    const li = document.createElement("li");
+    li.innerHTML = '<a><span class="pn-name"></span><span class="pn-count"></span><span class="pn-sub"></span><span class="bar"><span></span></span></a>';
+    li.querySelector("a").setAttribute("href", "#" + ph.id);
+    li.querySelector(".pn-name").textContent = ph.getAttribute("data-phase");
+    li.querySelector(".pn-sub").textContent = ph.getAttribute("data-sub");
+    nav.appendChild(li);
+    ph._nav = li;
+  });
+
+  const refresh = () => {
+    let total = 0, done = 0;
+    phases.forEach(ph => {
+      const steps = ph.querySelectorAll(".step");
+      let d = 0;
+      steps.forEach(st => { if (st.classList.contains("done")) d++; });
+      total += steps.length; done += d;
+      const count = ph._nav.querySelector(".pn-count");
+      const bar = ph._nav.querySelector(".bar");
+      if (steps.length) {
+        count.textContent = d + "/" + steps.length;
+        bar.firstChild.style.width = (100 * d / steps.length) + "%";
+      } else {
+        count.textContent = "ref";
+        bar.style.display = "none";
+      }
+    });
+    const pct = total ? Math.round(100 * done / total) : 0;
+    document.getElementById("ov-pct").textContent = pct + "%";
+    document.getElementById("ov-count").textContent = done + " of " + total + " steps";
+    document.getElementById("ov-bar").style.width = pct + "%";
+  };
+
+  document.querySelectorAll(".step").forEach(st => {
+    const cb = st.querySelector(".step-head input");
+    const k = "step:" + st.getAttribute("data-id");
+    cb.checked = !!state[k];
+    st.classList.toggle("done", cb.checked);
+    cb.addEventListener("change", () => { state[k] = cb.checked; st.classList.toggle("done", cb.checked); save(); refresh(); });
+  });
+  refresh();
+
+  const resetBtn = document.getElementById("reset");
+  resetBtn.addEventListener("click", () => {
+    if (resetBtn.getAttribute("data-armed") !== "1") {
+      resetBtn.setAttribute("data-armed", "1"); resetBtn.textContent = "Click again to clear everything";
+      setTimeout(() => { resetBtn.removeAttribute("data-armed"); resetBtn.textContent = "Clear all checkmarks"; }, 3000);
+      return;
+    }
+    state = {}; save();
+    document.querySelectorAll(".step").forEach(st => { st.classList.remove("done"); st.querySelector(".step-head input").checked = false; });
+    resetBtn.removeAttribute("data-armed"); resetBtn.textContent = "Clear all checkmarks";
+    refresh();
+  });
+
+  document.querySelectorAll(".code .copy").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const text = btn.parentNode.querySelector("pre").innerText;
+      const ok = () => { btn.textContent = "Copied"; setTimeout(() => { btn.textContent = "Copy"; }, 1500); };
+      const fail = () => { btn.textContent = "Select and copy"; setTimeout(() => { btn.textContent = "Copy"; }, 2000); };
+      try { navigator.clipboard.writeText(text).then(ok, fail); } catch (e) { fail(); }
+    });
+  });
+}
+</script>
+</body>
+</html>

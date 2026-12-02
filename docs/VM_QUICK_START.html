@@ -1,0 +1,634 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CYB 334 VM Quick Start</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@600;800&family=Source+Sans+3:ital,wght@0,400;0,600;0,700;1,400&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE   clear, procedural lab manual for a grader rebuilding the project on a clean VM
+   IDEA    a quick-start card for a prepared VM: download, import, key, run, read
+   PICTURE the six stages as one strip, so the whole path is visible before step 1
+   COLOUR  same family as the earlier course guides: white page, ink, one red accent, dark code blocks
+   LAYOUT  sticky phase rail with progress on the left, one reading column on the right */
+:root {
+  --bg: #f4f5f7; --surface: #ffffff; --ink: #171a20; --muted: #59616d; --line: #dcdfe5;
+  --accent: #b0142c; --accent-soft: #fbeaed; --code-bg: #12161c; --code-ink: #e4e8ee;
+  --warn: #8a4b00; --warn-soft: #fff3df; --ok: #1d6b3a; --ok-soft: #e5f4ea;
+  --blue: #1f5fa8; --blue-soft: #e8f0fa;
+  --font-display: "Archivo", "Helvetica Neue", Arial, sans-serif;
+  --font-body: "Source Sans 3", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0f1216; --surface: #171b21; --ink: #e6e9ed; --muted: #9ba4af; --line: #2a3038;
+    --accent: #ff5d72; --accent-soft: #2b161a; --code-bg: #0a0d11; --code-ink: #dfe4ea;
+    --warn: #ffb54d; --warn-soft: #2a2010; --ok: #6fd394; --ok-soft: #12261a;
+    --blue: #7fb2ee; --blue-soft: #122033; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0f1216; --surface: #171b21; --ink: #e6e9ed; --muted: #9ba4af; --line: #2a3038;
+  --accent: #ff5d72; --accent-soft: #2b161a; --code-bg: #0a0d11; --code-ink: #dfe4ea;
+  --warn: #ffb54d; --warn-soft: #2a2010; --ok: #6fd394; --ok-soft: #12261a;
+  --blue: #7fb2ee; --blue-soft: #122033; color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; scroll-padding-top: 20px; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--font-body); font-size: 17px; line-height: 1.55; overflow-x: clip; }
+a { color: var(--accent); }
+a:focus-visible, button:focus-visible, input:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 3px; }
+h1, h2, h3 { font-family: var(--font-display); line-height: 1.2; text-wrap: balance; margin: 0; }
+h1 { font-size: clamp(1.8rem, 3.6vw, 2.5rem); font-weight: 800; letter-spacing: -0.01em; }
+h2 { font-size: 1.55rem; font-weight: 800; }
+h3 { font-size: 1.1rem; font-weight: 600; margin-top: 0.4em; }
+code { font-family: var(--font-mono); font-size: 0.86em; background: var(--accent-soft); padding: 0.05em 0.35em; border-radius: 4px; overflow-wrap: anywhere; }
+p { margin: 0 0 0.8em; }
+ul, ol { margin: 0 0 0.8em; padding-left: 1.3em; }
+li { margin: 0.2em 0; }
+
+.shell { display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 40px; max-width: 1180px; margin: 0 auto; padding: 32px 24px 80px; }
+@media (max-width: 960px) { .shell { grid-template-columns: 1fr; gap: 20px; padding: 20px 16px 60px; } }
+
+.rail { position: sticky; top: 24px; align-self: start; display: grid; gap: 14px; max-height: calc(100vh - 48px); overflow-y: auto; }
+@media (max-width: 960px) { .rail { position: static; max-height: none; } }
+.rail-title { font-family: var(--font-display); font-weight: 800; font-size: 0.95rem; color: var(--muted); }
+.overall { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 14px; display: grid; gap: 8px; }
+.overall strong { font-family: var(--font-display); font-size: 1.6rem; font-variant-numeric: tabular-nums; }
+.bar { height: 6px; background: var(--line); border-radius: 99px; overflow: hidden; }
+.bar > span { display: block; height: 100%; width: 0; background: var(--accent); transition: width 0.25s; }
+@media (prefers-reduced-motion: reduce) { .bar > span { transition: none; } }
+.phase-nav { list-style: none; padding: 0; margin: 0; display: grid; gap: 4px; }
+@media (max-width: 960px) { .phase-nav { grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); } }
+.phase-nav a { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; padding: 8px 10px; border-radius: 8px; text-decoration: none; color: var(--ink); border: 1px solid transparent; }
+.phase-nav a:hover { background: var(--surface); border-color: var(--line); }
+.pn-name { font-weight: 600; font-size: 0.95rem; }
+.pn-count { font-size: 0.8rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.pn-sub { font-size: 0.8rem; color: var(--muted); grid-column: 1 / -1; }
+.phase-nav .bar { grid-column: 1 / -1; height: 3px; }
+.reset { font: inherit; font-size: 0.85rem; color: var(--muted); background: none; border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; cursor: pointer; justify-self: start; min-height: 40px; }
+.reset:hover { color: var(--ink); }
+
+main { max-width: 800px; min-width: 0; display: grid; gap: 48px; }
+main > *, .phase > *, ol.steps > *, .step > *, .step-body > *, .step-head label { min-width: 0; }
+header.intro { display: grid; gap: 14px; }
+.eyebrow { font-size: 0.9rem; font-weight: 700; color: var(--accent); }
+.lead { font-size: 1.12rem; color: var(--muted); max-width: 66ch; }
+
+.fig { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 10px; }
+.fig svg { display: block; width: 100%; height: auto; }
+.fig svg text { font-family: var(--font-body); fill: var(--ink); }
+.fig .mono { font-family: var(--font-mono); }
+.fig .muted { fill: var(--muted); }
+.fig .box { fill: var(--surface); stroke: var(--line); stroke-width: 1.5; }
+.fig .vm { fill: var(--bg); stroke: var(--muted); stroke-width: 1.2; stroke-dasharray: 6 5; }
+.fig .net { fill: var(--blue-soft); stroke: var(--blue); stroke-width: 1.2; }
+.fig .atk { fill: var(--accent-soft); stroke: var(--accent); stroke-width: 1.8; }
+.fig .tgt { fill: var(--ok-soft); stroke: var(--ok); stroke-width: 1.8; }
+.fig .ids { fill: var(--warn-soft); stroke: var(--warn); stroke-width: 1.8; }
+.fig .wire { stroke: var(--ink); stroke-width: 2; fill: none; }
+.fig .dash { stroke: var(--muted); stroke-width: 1.5; fill: none; stroke-dasharray: 4 4; }
+.fig .drop { stroke: var(--accent); stroke-width: 2.5; }
+figcaption { font-size: 0.9rem; color: var(--muted); padding: 8px 6px 2px; }
+
+.glance { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
+.glance div { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; }
+.glance b { display: block; font-family: var(--font-display); font-size: 1.25rem; }
+.glance span { color: var(--muted); font-size: 0.92rem; }
+
+section.phase { display: grid; gap: 16px; scroll-margin-top: 20px; }
+.phase-head { display: grid; gap: 6px; padding-bottom: 12px; border-bottom: 2px solid var(--ink); }
+.phase-head .meta { display: flex; flex-wrap: wrap; gap: 8px; }
+.pill { font-size: 0.8rem; font-weight: 700; padding: 2px 9px; border-radius: 99px; background: var(--accent-soft); color: var(--accent); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pill.neutral { background: var(--surface); color: var(--muted); border: 1px solid var(--line); }
+
+ol.steps { list-style: none; padding: 0; margin: 0; display: grid; gap: 12px; }
+.step { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px; display: grid; gap: 10px; }
+.step.done { border-color: var(--ok); }
+.step-head { display: grid; grid-template-columns: auto 1fr; gap: 12px; align-items: start; }
+.step-head input { width: 22px; height: 22px; margin-top: 2px; accent-color: var(--accent); cursor: pointer; }
+.step-head label { cursor: pointer; display: grid; gap: 2px; }
+.step-num { font-family: var(--font-mono); font-size: 0.78rem; color: var(--muted); }
+.step-title { font-family: var(--font-display); font-weight: 600; font-size: 1.08rem; }
+.step.done .step-title { color: var(--muted); }
+.step-body { padding-left: 34px; }
+@media (max-width: 520px) { .step-body { padding-left: 0; } }
+.step-body > *:last-child { margin-bottom: 0; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px; }
+.card > *:last-child { margin-bottom: 0; }
+
+.term { display: inline-block; font-size: 0.78rem; font-weight: 700; padding: 1px 8px; border-radius: 5px; margin-bottom: 6px; background: var(--code-bg); color: var(--code-ink); }
+.term.b { background: var(--blue); color: #fff; }
+
+.callout { border-left: 4px solid var(--accent); background: var(--accent-soft); padding: 12px 14px; border-radius: 0 8px 8px 0; margin-bottom: 0.9em; }
+.callout.warn { border-color: var(--warn); background: var(--warn-soft); }
+.callout.ok { border-color: var(--ok); background: var(--ok-soft); }
+.callout > *:last-child { margin-bottom: 0; }
+.callout-label { font-weight: 700; font-size: 0.85rem; display: block; margin-bottom: 4px; color: var(--accent); }
+.callout.warn .callout-label { color: var(--warn); }
+.callout.ok .callout-label { color: var(--ok); }
+
+.code { position: relative; margin: 0 0 0.9em; }
+.code pre { margin: 0; background: var(--code-bg); color: var(--code-ink); padding: 14px 16px; padding-right: 74px; border-radius: 8px; overflow-x: auto; font-family: var(--font-mono); font-size: 0.82rem; line-height: 1.55; }
+.code .copy { position: absolute; top: 8px; right: 8px; font: 600 0.78rem var(--font-body); background: #2a313b; color: #e4e8ee; border: 0; border-radius: 5px; padding: 6px 10px; cursor: pointer; }
+.code .copy:hover { background: #3a434f; }
+.code.out pre { background: var(--surface); color: var(--ink); border: 1px dashed var(--line); padding-right: 16px; }
+.out-label { font-size: 0.8rem; font-weight: 700; color: var(--muted); display: block; margin-bottom: 4px; }
+.c { color: #8c97a6; }
+
+.tbl { overflow-x: auto; margin: 0 0 0.9em; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+table { border-collapse: collapse; width: 100%; font-size: 0.92rem; }
+th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-weight: 700; background: var(--bg); white-space: nowrap; }
+tr:last-child td { border-bottom: 0; }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+td code { font-size: 0.82em; }
+.nw { white-space: nowrap; }
+@media (max-width: 600px) {
+  table { font-size: 13px; }
+  .stack thead { display: none; }
+  .stack tr { display: grid; padding-block: 10px; border-bottom: 1px solid var(--line); }
+  .stack td { display: flow-root; border: 0; padding: 3px 10px; padding-inline-start: calc(7.5em + 10px); text-align: start; }
+  .stack td::before { content: attr(data-l); float: inline-start; width: 7em; margin-inline-start: -7.5em; font-weight: 700; color: var(--muted); }
+  .stack td:empty { display: none; }
+}
+.tag { font-size: 0.78rem; font-weight: 700; padding: 1px 7px; border-radius: 99px; white-space: nowrap; }
+.tag.y { background: var(--ok-soft); color: var(--ok); }
+.tag.m { background: var(--warn-soft); color: var(--warn); }
+.tag.n { background: var(--accent-soft); color: var(--accent); }
+
+details { border: 1px solid var(--line); border-radius: 8px; padding: 10px 14px; background: var(--bg); margin-bottom: 0.9em; }
+summary { cursor: pointer; font-weight: 600; min-height: 28px; }
+details[open] summary { margin-bottom: 8px; }
+.approval { font-family: var(--font-mono); font-size: 0.8rem; white-space: pre; overflow-x: auto; background: var(--code-bg); color: var(--code-ink); border-radius: 8px; padding: 12px 14px; margin-bottom: 0.9em; }
+.fill { background: var(--warn-soft); color: var(--warn); border: 1px dashed var(--warn); border-radius: 5px; padding: 1px 8px; font-weight: 700; }
+footer { color: var(--muted); font-size: 0.88rem; border-top: 1px solid var(--line); padding-top: 16px; }
+</style>
+<script>new MutationObserver(function(){document.querySelectorAll('.stack td:not([data-l])').forEach(function(c){var i=0,p=c;while((p=p.previousElementSibling))i+=p.colSpan;var h=c.closest('table').rows[0].cells[i];c.setAttribute('data-l',h?h.textContent:'')})}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<div class="shell">
+
+<nav class="rail" aria-label="Sections">
+  <div class="rail-title">Progress</div>
+  <div class="overall">
+    <div><strong id="ov-pct">0%</strong> <span class="pn-count" id="ov-count">0 of 0 steps</span></div>
+    <div class="bar"><span id="ov-bar"></span></div>
+  </div>
+  <ul class="phase-nav" id="phase-nav"></ul>
+  <button class="reset" id="reset" type="button">Clear all checkmarks</button>
+</nav>
+
+<main>
+<header class="intro">
+  <div class="eyebrow">CYB 334 Network Security · Final project, Track A (Agentic)</div>
+  <h1>Run the project from the prepared VM</h1>
+  <p class="lead">Everything is already installed in the exported virtual machine: Mininet, Open vSwitch, Snort 3, nmap, Scapy, the code and its Python environment. You import it into VMware, add an API key, and run. Tick each step as you go; your progress is saved in this browser.</p>
+
+  <figure class="fig" style="margin:0">
+    <svg viewBox="0 0 760 150" role="img" aria-labelledby="flow-t flow-d">
+      <title id="flow-t">From download to report</title>
+      <desc id="flow-d">Six stages in order: download the OVA file, import it into VMware, log in as demo, add an API key, run the program, read the report.</desc>
+      <g font-size="14">
+        <rect class="box" x="6"   y="34" width="112" height="70" rx="10"/>
+        <rect class="box" x="134" y="34" width="112" height="70" rx="10"/>
+        <rect class="box" x="262" y="34" width="112" height="70" rx="10"/>
+        <rect class="ids" x="390" y="34" width="112" height="70" rx="10"/>
+        <rect class="atk" x="518" y="34" width="112" height="70" rx="10"/>
+        <rect class="tgt" x="646" y="34" width="108" height="70" rx="10"/>
+        <text x="62"  y="64" text-anchor="middle" font-weight="700">Download</text>
+        <text x="62"  y="84" text-anchor="middle" class="muted" font-size="12">the .ova</text>
+        <text x="190" y="64" text-anchor="middle" font-weight="700">Import</text>
+        <text x="190" y="84" text-anchor="middle" class="muted" font-size="12">into VMware</text>
+        <text x="318" y="64" text-anchor="middle" font-weight="700">Log in</text>
+        <text x="318" y="84" text-anchor="middle" class="muted mono" font-size="12">demo / demo</text>
+        <text x="446" y="64" text-anchor="middle" font-weight="700">Add key</text>
+        <text x="446" y="84" text-anchor="middle" class="muted mono" font-size="12">.env</text>
+        <text x="574" y="64" text-anchor="middle" font-weight="700">Run</text>
+        <text x="574" y="84" text-anchor="middle" class="muted" font-size="12">attack → block</text>
+        <text x="700" y="64" text-anchor="middle" font-weight="700">Read</text>
+        <text x="700" y="84" text-anchor="middle" class="muted" font-size="12">the report</text>
+      </g>
+      <g class="wire">
+        <path d="M118 69 H134"/><path d="M246 69 H262"/><path d="M374 69 H390"/><path d="M502 69 H518"/><path d="M630 69 H646"/>
+      </g>
+      <text x="380" y="132" text-anchor="middle" font-size="12" class="muted">About 30 minutes end to end, most of it the download and import.</text>
+    </svg>
+  </figure>
+
+  <div class="glance">
+    <div><b>VMware</b><span>Workstation Pro (Windows, Linux) or Fusion Pro (Intel Mac). Free.</span></div>
+    <div><b>demo / demo</b><span>VM username and password, also the <code>sudo</code> password</span></div>
+    <div><b>1 API key</b><span>Anthropic, or a free Groq key. Not included in the VM.</span></div>
+    <div><b>Lab only</b><span>All attack traffic stays inside the VM's virtual network</span></div>
+  </div>
+</header>
+
+<!-- ============ 1 ============ -->
+<section class="phase" id="get" data-phase="1 · Get the VM" data-sub="VMware + the .ova file">
+  <div class="phase-head">
+    <div class="meta"><span class="pill neutral">~15 min + download</span></div>
+    <h2>1 · Get VMware and the VM file</h2>
+  </div>
+  <ol class="steps">
+    <li class="step" data-id="1-1">
+      <div class="step-head"><input type="checkbox" id="s1-1"><label for="s1-1"><span class="step-num">1.1</span><span class="step-title">Check your computer</span></label></div>
+      <div class="step-body">
+        <ul>
+          <li><strong>An Intel or AMD (x86-64) computer.</strong> The VM is 64-bit x86 Ubuntu 22.04, so it will not run on an Apple Silicon (M-series) Mac.</li>
+          <li><strong>At least 8 GB of RAM.</strong> The VM uses 4 GB.</li>
+          <li><strong>Free disk space</strong> for the download plus the imported VM (about twice the size of the <code>.ova</code>).</li>
+          <li><strong>Hardware virtualization turned on</strong> (Intel VT-x or AMD-V). It is on by default on most machines; if VMware says it is off, turn it on in the BIOS/UEFI settings.</li>
+          <li><strong>Internet access.</strong> The VM calls the model API during a run.</li>
+        </ul>
+      </div>
+    </li>
+    <li class="step" data-id="1-2">
+      <div class="step-head"><input type="checkbox" id="s1-2"><label for="s1-2"><span class="step-num">1.2</span><span class="step-title">Install VMware</span></label></div>
+      <div class="step-body">
+        <p>VMware Workstation Pro (Windows and Linux) and VMware Fusion Pro (Mac) are free, but the download needs a free Broadcom account.</p>
+        <ol>
+          <li>Go to <a href="https://support.broadcom.com">support.broadcom.com</a> and register or sign in.</li>
+          <li>Find <strong>VMware Workstation Pro</strong> (or <strong>Fusion Pro</strong> on a Mac) under the product downloads, pick the latest release, accept the terms and download it.</li>
+          <li>Install it with the default options and restart if asked.</li>
+        </ol>
+        <p>If VMware is already installed, update it to the latest version. An older version may refuse a VM exported from a newer one.</p>
+      </div>
+    </li>
+    <li class="step" data-id="1-3">
+      <div class="step-head"><input type="checkbox" id="s1-3"><label for="s1-3"><span class="step-num">1.3</span><span class="step-title">Download the VM export</span></label></div>
+      <div class="step-body">
+        <div class="tbl"><table>
+          <thead><tr><th>Item</th><th>Value</th></tr></thead>
+          <tbody>
+            <tr><td>Download link</td><td><span class="fill" id="fill-link">Link coming soon</span></td></tr>
+            <tr><td>File name</td><td><code>CYB_334_Agentic_Network_PEN_Testing_VM.ova</code></td></tr>
+          </tbody>
+        </table></div>
+        <p>Save it somewhere with plenty of space, not inside a synced folder (OneDrive, Dropbox, iCloud), which can slow down or break the import.</p>
+      </div>
+    </li>
+  </ol>
+</section>
+
+<!-- ============ 2 ============ -->
+<section class="phase" id="import" data-phase="2 · Import and boot" data-sub="Open the .ova, log in">
+  <div class="phase-head">
+    <div class="meta"><span class="pill neutral">~10 min</span></div>
+    <h2>2 · Import and start the VM</h2>
+  </div>
+  <ol class="steps">
+    <li class="step" data-id="2-1">
+      <div class="step-head"><input type="checkbox" id="s2-1"><label for="s2-1"><span class="step-num">2.1</span><span class="step-title">Import the .ova</span></label></div>
+      <div class="step-body">
+        <div class="tbl"><table class="stack">
+          <thead><tr><th>VMware</th><th>Steps</th></tr></thead>
+          <tbody>
+            <tr><td>Workstation Pro</td><td><strong>File → Open…</strong>, select the <code>.ova</code>, choose a name and a folder for the VM, then <strong>Import</strong>.</td></tr>
+            <tr><td>Fusion Pro</td><td><strong>File → Import…</strong>, <strong>Choose File…</strong>, select the <code>.ova</code>, <strong>Continue</strong>, then <strong>Save</strong>.</td></tr>
+          </tbody>
+        </table></div>
+        <p>If VMware warns that the file “did not pass OVF specification conformity or virtual hardware compliance checks”, click <strong>Retry</strong>. That relaxes the check and the import goes ahead.</p>
+      </div>
+    </li>
+    <li class="step" data-id="2-2">
+      <div class="step-head"><input type="checkbox" id="s2-2"><label for="s2-2"><span class="step-num">2.2</span><span class="step-title">Check the VM settings</span></label></div>
+      <div class="step-body">
+        <p>Before the first boot, open the VM's settings and confirm:</p>
+        <div class="tbl"><table>
+          <thead><tr><th>Setting</th><th>Value</th></tr></thead>
+          <tbody>
+            <tr><td>Memory</td><td>4 GB</td></tr>
+            <tr><td>Processors</td><td>2</td></tr>
+            <tr><td>Network adapter</td><td>NAT</td></tr>
+          </tbody>
+        </table></div>
+        <p>NAT is all it needs. The attack network (10.0.0.0/24) is created inside the VM by Mininet, so no extra adapters are needed.</p>
+      </div>
+    </li>
+    <li class="step" data-id="2-3">
+      <div class="step-head"><input type="checkbox" id="s2-3"><label for="s2-3"><span class="step-num">2.3</span><span class="step-title">Start it and log in</span></label></div>
+      <div class="step-body">
+        <p>Power on the VM. If VMware asks whether you moved or copied it, choose <strong>I Copied It</strong>.</p>
+        <div class="tbl"><table>
+          <thead><tr><th>Username</th><th>Password</th></tr></thead>
+          <tbody><tr><td><code>demo</code></td><td><code>demo</code></td></tr></tbody>
+        </table></div>
+        <p>The same password works for <code>sudo</code>. Open a terminal with <strong>Ctrl+Alt+T</strong>.</p>
+      </div>
+    </li>
+    <li class="step" data-id="2-4">
+      <div class="step-head"><input type="checkbox" id="s2-4"><label for="s2-4"><span class="step-num">2.4</span><span class="step-title">Check that the VM is online</span></label></div>
+      <div class="step-body">
+        <div class="code"><button class="copy" type="button">Copy</button><pre>curl -sI https://api.anthropic.com | head -1</pre></div>
+        <span class="out-label">Expect</span>
+        <div class="code out"><pre>HTTP/2 …</pre></div>
+        <p>Any line starting with <code>HTTP</code> means the VM can reach the API; the status number doesn't matter. No output means no internet: check that the network adapter is NAT and connected.</p>
+      </div>
+    </li>
+  </ol>
+</section>
+
+<!-- ============ 3 ============ -->
+<section class="phase" id="key" data-phase="3 · Add your API key" data-sub=".env in the project folder">
+  <div class="phase-head">
+    <div class="meta"><span class="pill neutral">~5 min</span></div>
+    <h2>3 · Add your API key</h2>
+  </div>
+  <p>The VM ships without a key. The program reads it from a file named <code>.env</code> in the project folder.</p>
+  <ol class="steps">
+    <li class="step" data-id="3-1">
+      <div class="step-head"><input type="checkbox" id="s3-1"><label for="s3-1"><span class="step-num">3.1</span><span class="step-title">Get a key</span></label></div>
+      <div class="step-body">
+        <div class="tbl"><table class="stack">
+          <thead><tr><th>Provider</th><th>Notes</th><th>Where</th></tr></thead>
+          <tbody>
+            <tr><td>Anthropic (paid)</td><td>What the project was built and demonstrated with. A 12-step run with the report uses a few hundred thousand tokens.</td><td><a href="https://console.anthropic.com/">console.anthropic.com</a></td></tr>
+            <tr><td>Groq (free)</td><td>No card needed. Rate-limited per minute and per day, so keep runs short.</td><td><a href="https://console.groq.com/keys">console.groq.com/keys</a></td></tr>
+          </tbody>
+        </table></div>
+      </div>
+    </li>
+    <li class="step" data-id="3-2">
+      <div class="step-head"><input type="checkbox" id="s3-2"><label for="s3-2"><span class="step-num">3.2</span><span class="step-title">Put it in .env</span></label></div>
+      <div class="step-body">
+        <div class="code"><button class="copy" type="button">Copy</button><pre>cd ~/CYB_334_Agentic_Network_PEN_Testing
+nano .env</pre></div>
+        <p><strong>Anthropic:</strong> paste your key after <code>ANTHROPIC_API_KEY=</code> and leave <code>LLM_PROVIDER=anthropic</code>. Check that <code>DEV_MODEL</code> and <code>DEMO_MODEL</code> have model names on them.</p>
+        <p><strong>Groq:</strong> set <code>LLM_PROVIDER=groq</code> and paste your key after <code>GROQ_API_KEY=</code>. The Groq model names are already filled in.</p>
+        <p>Save with <strong>Ctrl+O</strong>, <strong>Enter</strong>, then exit with <strong>Ctrl+X</strong>.</p>
+        <div class="callout"><span class="callout-label">Why a file</span><p>Real runs use <code>sudo</code>, which drops shell variables, so the program reads the key from this file instead. The run log hides the key.</p></div>
+      </div>
+    </li>
+  </ol>
+</section>
+
+<!-- ============ 4 ============ -->
+<section class="phase" id="check" data-phase="4 · Quick checks" data-sub="Tests, dry run, preflight">
+  <div class="phase-head">
+    <div class="meta"><span class="pill neutral">~5 min</span></div>
+    <h2>4 · Quick checks</h2>
+  </div>
+  <p>Each check needs a little more of the system than the one before, so if one fails you know which layer to look at. All commands run from <code>~/CYB_334_Agentic_Network_PEN_Testing</code>.</p>
+  <ol class="steps">
+    <li class="step" data-id="4-1">
+      <div class="step-head"><input type="checkbox" id="s4-1"><label for="s4-1"><span class="step-num">4.1</span><span class="step-title">Run the tests</span></label></div>
+      <div class="step-body">
+        <div class="code"><button class="copy" type="button">Copy</button><pre>.venv/bin/python -m pytest -q -rs</pre></div>
+        <span class="out-label">Expect (last line)</span>
+        <div class="code out"><pre>372 passed, 4 skipped</pre></div>
+        <p>The 4 skipped tests are labelled “VM only”. They stand for checks that pytest can't do (Snort, the live lab), which steps 4.3 and 5 cover.</p>
+      </div>
+    </li>
+    <li class="step" data-id="4-2">
+      <div class="step-head"><input type="checkbox" id="s4-2"><label for="s4-2"><span class="step-num">4.2</span><span class="step-title">Run the whole loop with fakes</span></label></div>
+      <div class="step-body">
+        <div class="code"><button class="copy" type="button">Copy</button><pre>.venv/bin/python -m controller --dry-run</pre></div>
+        <p>A fake lab, fake Snort and a scripted fake model. It needs no key and no <code>sudo</code>, and shows the full sequence in a few seconds. It should end with <code>run … ended: attack agent finished: …</code>.</p>
+      </div>
+    </li>
+    <li class="step" data-id="4-3">
+      <div class="step-head"><input type="checkbox" id="s4-3"><label for="s4-3"><span class="step-num">4.3</span><span class="step-title">Preflight, one API call, one real step</span></label></div>
+      <div class="step-body">
+        <div class="code"><button class="copy" type="button">Copy</button><pre>sudo lab/reset_lab.sh
+sudo .venv/bin/python -m controller --check-api --max-steps 1 --no-llm-report</pre></div>
+        <p>Password: <code>demo</code>. This starts the real lab and Snort, makes one small API call to prove the key works, runs one attack step, and cleans up.</p>
+        <span class="out-label">Expect</span>
+        <div class="code out"><pre>  preflight  PASS  root
+  preflight  PASS  mininet+ovs
+  preflight  PASS  leftovers
+  preflight  PASS  snort
+  preflight  PASS  nmap/scapy
+  preflight  PASS  .env         provider=anthropic model=…
+  preflight  PASS  logs/
+  preflight  PASS  api          anthropic</pre></div>
+        <p>A <code>FAIL</code> line names the fix. See <a href="#trouble">Troubleshooting</a>.</p>
+      </div>
+    </li>
+  </ol>
+</section>
+
+<!-- ============ 5 ============ -->
+<section class="phase" id="run" data-phase="5 · Run the demo" data-sub="Two terminals">
+  <div class="phase-head">
+    <div class="meta"><span class="pill neutral">5–15 min</span></div>
+    <h2>5 · Run the attack → detect → respond loop</h2>
+  </div>
+  <ol class="steps">
+    <li class="step" data-id="5-1">
+      <div class="step-head"><input type="checkbox" id="s5-1"><label for="s5-1"><span class="step-num">5.1</span><span class="step-title">Start the run</span></label></div>
+      <div class="step-body">
+        <span class="term">Terminal A · run</span>
+        <div class="code"><button class="copy" type="button">Copy</button><pre>cd ~/CYB_334_Agentic_Network_PEN_Testing
+sudo lab/reset_lab.sh && sudo .venv/bin/python -m controller --model demo --max-steps 12</pre></div>
+        <span class="term b">Terminal B · watch the decisions (open with Ctrl+Alt+T once A shows its preflight lines)</span>
+        <div class="code"><button class="copy" type="button">Copy</button><pre>cd ~/CYB_334_Agentic_Network_PEN_Testing
+tail -f "$(ls -t logs/*.jsonl | head -1)" | jq -c '{time, agent, event, step, tool, reason}'</pre></div>
+        <p>If Terminal B says <code>jq: command not found</code>, run <code>sudo apt install -y jq</code>, or use plain <code>tail -f</code> on the newest <code>logs/*.jsonl</code>. On Groq, drop <code>--model demo</code> and use <code>--max-steps 5</code> to stay inside the free limits.</p>
+      </div>
+    </li>
+    <li class="step" data-id="5-2">
+      <div class="step-head"><input type="checkbox" id="s5-2"><label for="s5-2"><span class="step-num">5.2</span><span class="step-title">Know what you're watching</span></label></div>
+      <div class="step-body">
+        <ol>
+          <li><strong>Startup.</strong> Mininet builds the lab (attacker h1 10.0.0.1, web server h2 10.0.0.2, SSH host h3 10.0.0.3, switch s1). The services start, and Snort starts listening on h1's switch port.</li>
+          <li><strong>Discovery.</strong> The Attack Agent usually starts with a ping sweep. The Response Agent rates host discovery <em>low</em> and only monitors it.</li>
+          <li><strong>Scanning.</strong> Port scans raise Snort alerts, which become findings linked to the step that caused them.</li>
+          <li><strong>Block.</strong> Port-scanning two hosts within 60 s, or fingerprinting a service after an earlier scan, is rated <em>high</em>, and the Response Agent blocks 10.0.0.1 with a drop rule on s1.</li>
+          <li><strong>Adapt.</strong> The next scan comes back empty. The Attack Agent says it thinks it was blocked and switches to a quieter technique (slow SYN, fragmented SYN, or a single Scapy probe).</li>
+          <li><strong>End.</strong> The run stops when the agent says DONE or the step budget runs out. Cleanup removes the block, stops Snort and tears down the lab, and the reports are written.</li>
+        </ol>
+        <p>Every choice in Terminal B comes with the agent's one-line reason.</p>
+      </div>
+    </li>
+    <li class="step" data-id="5-3">
+      <div class="step-head"><input type="checkbox" id="s5-3"><label for="s5-3"><span class="step-num">5.3</span><span class="step-title">Answer an approval prompt, if one appears</span></label></div>
+      <div class="step-body">
+        <p>The intrusive OS-detection scan, or any action outside the normal list, pauses the run in Terminal A with <strong>HUMAN APPROVAL REQUIRED</strong>. Type <code>yes</code> and your name to approve; anything else, or no answer within 120 s, is a no. The answer is logged.</p>
+      </div>
+    </li>
+    <li class="step" data-id="5-4">
+      <div class="step-head"><input type="checkbox" id="s5-4"><label for="s5-4"><span class="step-num">5.4</span><span class="step-title">Take back the files</span></label></div>
+      <div class="step-body">
+        <div class="code"><button class="copy" type="button">Copy</button><pre>sudo chown -R $USER: .</pre></div>
+        <p>The run wrote <code>logs/</code> as root. This makes the files yours again, so you can open them without <code>sudo</code>.</p>
+      </div>
+    </li>
+    <li class="step" data-id="5-5">
+      <div class="step-head"><input type="checkbox" id="s5-5"><label for="s5-5"><span class="step-num">5.5</span><span class="step-title">Optional: the comparison run</span></label></div>
+      <div class="step-body">
+        <div class="code"><button class="copy" type="button">Copy</button><pre>sudo lab/reset_lab.sh && sudo .venv/bin/python -m controller --model demo --max-steps 12 --no-response
+sudo chown -R $USER: .</pre></div>
+        <p>Same run with the Response Agent off: alerts are still recorded, but nothing is blocked. Compare the two reports' Adaptation tables.</p>
+      </div>
+    </li>
+  </ol>
+  <h3>Stopping</h3>
+  <p><strong>Ctrl-C once</strong> finishes the current step and cleans up. <strong>Twice</strong> stops at once (cleanup still runs). After a crash or a frozen VM, run <code>sudo lab/reset_lab.sh</code> before the next run.</p>
+</section>
+
+<!-- ============ 6 ============ -->
+<section class="phase" id="results" data-phase="6 · Read the results" data-sub="HTML report, Markdown report, log">
+  <div class="phase-head">
+    <div class="meta"><span class="pill neutral">Reference</span></div>
+    <h2>6 · Read the results</h2>
+  </div>
+  <p>Terminal A prints where the files went when the run ends. To open the newest HTML report:</p>
+  <div class="code"><button class="copy" type="button">Copy</button><pre>firefox "$(ls -t logs/*_report.html | head -1)" &amp;</pre></div>
+  <p>Or open the <strong>Files</strong> app, go to <code>CYB_334_Agentic_Network_PEN_Testing/logs</code>, and double-click the newest <code>_report.html</code>.</p>
+  <div class="tbl"><table class="stack">
+    <thead><tr><th>File in <code>logs/</code></th><th>What it is</th></tr></thead>
+    <tbody>
+      <tr><td><code>&lt;run_id&gt;_report.html</code></td><td>The readable report, written at the end by the Report Writer agent: summary, results tables, timeline with the agent's reasons, findings and responses, adaptation, gaps. The numbers are computed in code; the model only writes them up.</td></tr>
+      <tr><td><code>&lt;run_id&gt;_report.md</code></td><td>The same results as plain tables. Always written, even if the HTML report is not.</td></tr>
+      <tr><td><code>&lt;run_id&gt;.jsonl</code></td><td>The decision log: every model call, tool call, refusal, approval, finding and response, one JSON object per line.</td></tr>
+      <tr><td><code>&lt;run_id&gt;_state.json</code></td><td>The final shared state the agents worked from.</td></tr>
+      <tr><td><code>&lt;run_id&gt;/</code></td><td>Raw evidence: nmap's XML for each step, Snort's <code>alert_json.txt</code> and <code>snort.log</code>.</td></tr>
+    </tbody>
+  </table></div>
+  <div class="tbl"><table class="stack">
+    <thead><tr><th>Metric</th><th>Meaning</th></tr></thead>
+    <tbody>
+      <tr><td>Detection rate</td><td>Techniques with at least one Snort finding ÷ techniques the attacker used.</td></tr>
+      <tr><td>Time to detect</td><td>From the start of an attack step to its first finding.</td></tr>
+      <tr><td>Time to respond</td><td>From a finding to the block being installed.</td></tr>
+      <tr><td>Adaptation</td><td>Steps that came back blocked, and how often the attacker then switched to a quieter technique.</td></tr>
+      <tr><td>Blocked-inference accuracy</td><td>Whether the attacker's “I was blocked” matched the drop rule actually in place.</td></tr>
+    </tbody>
+  </table></div>
+  <p>Expect the noisy scans to be detected, and some quiet ones (slow SYN, a single SYN probe) to be missed. The missed techniques are reported, not hidden.</p>
+</section>
+
+<!-- ============ 7 ============ -->
+<section class="phase" id="trouble" data-phase="7 · Troubleshooting" data-sub="Symptom → fix">
+  <div class="phase-head">
+    <div class="meta"><span class="pill neutral">Reference</span></div>
+    <h2>7 · Troubleshooting</h2>
+  </div>
+  <h3>VMware and the VM</h3>
+  <div class="tbl"><table class="stack">
+    <thead><tr><th>You see</th><th>Fix</th></tr></thead>
+    <tbody>
+      <tr><td>“did not pass OVF specification conformity…” on import</td><td>Click <strong>Retry</strong>.</td></tr>
+      <tr><td>Virtual hardware version not supported</td><td>Update VMware to the latest release (step 1.2).</td></tr>
+      <tr><td>“Virtualized Intel VT-x/EPT is disabled” or similar</td><td>Turn on VT-x / AMD-V in the BIOS/UEFI.</td></tr>
+      <tr><td>VM is very slow</td><td>Give it 2 CPUs and 4 GB (step 2.2), and close other VMs.</td></tr>
+      <tr><td>No internet in the VM (step 2.4)</td><td>Network adapter set to NAT and “Connected”; restart the VM.</td></tr>
+    </tbody>
+  </table></div>
+  <h3>The program</h3>
+  <div class="tbl"><table class="stack">
+    <thead><tr><th>You see</th><th>Fix</th></tr></thead>
+    <tbody>
+      <tr><td><code>ABORT: Mininet needs root</code></td><td>Start with <code>sudo .venv/bin/python -m controller …</code></td></tr>
+      <tr><td><code>ANTHROPIC_API_KEY is empty</code> or <code>GROQ_API_KEY is empty</code></td><td>Step 3.2: the key line for the provider in <code>LLM_PROVIDER</code> is blank.</td></tr>
+      <tr><td><code>no model name: set DEV_MODEL in .env</code></td><td>Put a model name on that line in <code>.env</code>.</td></tr>
+      <tr><td><code>start it: sudo systemctl enable --now openvswitch-switch</code></td><td>Run that command (Open vSwitch can be stopped after the first boot of an imported VM).</td></tr>
+      <tr><td><code>old lab interfaces … run sudo lab/reset_lab.sh</code></td><td>A previous run was interrupted: run the reset script.</td></tr>
+      <tr><td><code>api FAIL check the … API key / model name / network</code></td><td>Wrong key or model name, or no internet (step 2.4).</td></tr>
+      <tr><td><code>snort did not start (see logs/…/snort.log)</code></td><td>Run <code>sudo lab/reset_lab.sh</code> and try again; the log names the cause.</td></tr>
+      <tr><td><code>LLM API unavailable</code> on Groq</td><td>Free-tier limit reached. Wait a minute (or a day for the daily limit), or use fewer steps.</td></tr>
+      <tr><td><code>token budget used up</code></td><td>The run hit its 400,000-token safety cap. Use <code>--max-steps 12</code> or fewer.</td></tr>
+      <tr><td>No <code>_report.html</code></td><td>Check the log for a <code>write_llm_report</code> error. The Markdown report is still there.</td></tr>
+      <tr><td>“Permission denied” in <code>logs/</code></td><td><code>sudo chown -R $USER: .</code></td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section class="phase" id="safety" data-phase="Scope and safety" data-sub="What the code enforces">
+  <div class="phase-head"><h2>Scope and safety</h2></div>
+  <ul>
+    <li>All attack traffic stays inside the Mininet network in the VM (10.0.0.0/24, no route out). The only traffic that leaves the VM is the HTTPS call to the model API.</li>
+    <li>The controller refuses any target outside 10.0.0.0/24 and never lets the attacker target itself. This is checked in code, not left to the model.</li>
+    <li>Agents pick scan types by name from a fixed list; the code owns the command-line flags, and no command ever goes through a shell.</li>
+    <li>Reconnaissance and detection only. There is no exploitation tool, and anything intrusive waits for a person to approve it.</li>
+  </ul>
+</section>
+
+<footer>
+  CYB 334 · Agentic Network Pen-Testing · Track A. To build the environment from scratch instead of using the VM: <code>docs/SETUP_GUIDE.html</code>. Developer notes: <code>docs/DEVELOPER_GUIDE.md</code>.
+</footer>
+</main>
+</div>
+
+<script>
+{
+  const KEY = "cyb334-vm-guide-v1";
+  let state = {};
+  try { state = JSON.parse(localStorage.getItem(KEY) || "{}") || {}; } catch (e) { state = {}; }
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {} };
+
+  const phases = Array.from(document.querySelectorAll("section.phase"));
+  const nav = document.getElementById("phase-nav");
+  phases.forEach(ph => {
+    const li = document.createElement("li");
+    li.innerHTML = '<a><span class="pn-name"></span><span class="pn-count"></span><span class="pn-sub"></span><span class="bar"><span></span></span></a>';
+    li.querySelector("a").setAttribute("href", "#" + ph.id);
+    li.querySelector(".pn-name").textContent = ph.getAttribute("data-phase");
+    li.querySelector(".pn-sub").textContent = ph.getAttribute("data-sub");
+    nav.appendChild(li);
+    ph._nav = li;
+  });
+
+  const refresh = () => {
+    let total = 0, done = 0;
+    phases.forEach(ph => {
+      const steps = ph.querySelectorAll(".step");
+      let d = 0;
+      steps.forEach(st => { if (st.classList.contains("done")) d++; });
+      total += steps.length; done += d;
+      const count = ph._nav.querySelector(".pn-count");
+      const bar = ph._nav.querySelector(".bar");
+      if (steps.length) {
+        count.textContent = d + "/" + steps.length;
+        bar.firstChild.style.width = (100 * d / steps.length) + "%";
+      } else {
+        count.textContent = "ref";
+        bar.style.display = "none";
+      }
+    });
+    const pct = total ? Math.round(100 * done / total) : 0;
+    document.getElementById("ov-pct").textContent = pct + "%";
+    document.getElementById("ov-count").textContent = done + " of " + total + " steps";
+    document.getElementById("ov-bar").style.width = pct + "%";
+  };
+
+  document.querySelectorAll(".step").forEach(st => {
+    const cb = st.querySelector(".step-head input");
+    const k = "step:" + st.getAttribute("data-id");
+    cb.checked = !!state[k];
+    st.classList.toggle("done", cb.checked);
+    cb.addEventListener("change", () => { state[k] = cb.checked; st.classList.toggle("done", cb.checked); save(); refresh(); });
+  });
+  refresh();
+
+  const resetBtn = document.getElementById("reset");
+  resetBtn.addEventListener("click", () => {
+    if (resetBtn.getAttribute("data-armed") !== "1") {
+      resetBtn.setAttribute("data-armed", "1"); resetBtn.textContent = "Click again to clear everything";
+      setTimeout(() => { resetBtn.removeAttribute("data-armed"); resetBtn.textContent = "Clear all checkmarks"; }, 3000);
+      return;
+    }
+    state = {}; save();
+    document.querySelectorAll(".step").forEach(st => { st.classList.remove("done"); st.querySelector(".step-head input").checked = false; });
+    resetBtn.removeAttribute("data-armed"); resetBtn.textContent = "Clear all checkmarks";
+    refresh();
+  });
+
+  document.querySelectorAll(".code .copy").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const text = btn.parentNode.querySelector("pre").innerText;
+      const ok = () => { btn.textContent = "Copied"; setTimeout(() => { btn.textContent = "Copy"; }, 1500); };
+      const fail = () => { btn.textContent = "Select and copy"; setTimeout(() => { btn.textContent = "Copy"; }, 2000); };
+      try { navigator.clipboard.writeText(text).then(ok, fail); } catch (e) { fail(); }
+    });
+  });
+}
+</script>
+</body>
+</html>
